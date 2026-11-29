@@ -480,6 +480,13 @@ export async function GET(request: Request) {
                         NULL::text AS postal_code, NULL::text AS post_office_name,
                         ARRAY[]::text[] AS aliases
                  FROM location_test.tamilnadu_official_villages
+                 WHERE village_name_normalized = ANY($1::text[])
+                    OR EXISTS (
+                      SELECT 1 FROM unnest($1::text[]) AS term
+                      WHERE village_name_normalized LIKE term || '%'
+                         OR village_name_normalized % term
+                         OR term <% village_name_normalized
+                    )
                  UNION
                  SELECT DISTINCT subdistrict_name AS value,
                         lower(regexp_replace(subdistrict_name, '[^a-zA-Z0-9]+', ' ', 'g')) AS normalized,
@@ -488,6 +495,12 @@ export async function GET(request: Request) {
                         NULL::text AS postal_code, NULL::text AS post_office_name,
                         ARRAY[]::text[] AS aliases
                  FROM location_test.tamilnadu_official_villages
+                 WHERE EXISTS (
+                   SELECT 1 FROM unnest($1::text[]) AS term
+                   WHERE lower(regexp_replace(subdistrict_name, '[^a-zA-Z0-9]+', ' ', 'g')) LIKE term || '%'
+                      OR lower(regexp_replace(subdistrict_name, '[^a-zA-Z0-9]+', ' ', 'g')) % term
+                      OR term <% lower(regexp_replace(subdistrict_name, '[^a-zA-Z0-9]+', ' ', 'g'))
+                 )
                  UNION ALL
                  SELECT locality_name AS value, normalized_name AS normalized,
                         district_name AS district, NULL::text AS town,
