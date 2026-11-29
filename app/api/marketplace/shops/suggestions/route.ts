@@ -557,7 +557,7 @@ export async function GET(request: Request) {
                SELECT value, kind, NULL::text AS city, town, village, district,
                       'Tamil Nadu'::text AS state, 'India'::text AS country,
                       'IN'::text AS country_code, NULL::text AS region,
-                      postal_code, post_office_name
+                      postal_code, post_office_name, context_rank
                FROM scored
                WHERE match_rank < 2 OR match_score >= 0.50
                ORDER BY context_rank, match_rank, match_score DESC, value
