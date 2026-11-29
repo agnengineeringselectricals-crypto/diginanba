@@ -263,6 +263,68 @@ export async function GET(request: Request) {
         : '';
       const postalContext = hasPostalContext ? words[words.length - 1] : '';
 
+      // When a locality is entered together with a PIN (for example,
+      // "Prasanthigram 515134"), resolve the locality against the postal
+      // offices belonging to that exact PIN before considering fuzzy village
+      // matches from other states. The national LGD village directory does
+      // not contain PIN mappings, so it must never guess this relationship.
+      let postalContextRows: Array<Record<string, unknown>> = [];
+      if (countryCode === 'IN' && postalContext.length === 6) {
+        try {
+          const postalResponse = await fetch(
+            `https://api.postalpincode.in/pincode/${encodeURIComponent(postalContext)}`,
+            { signal: AbortSignal.timeout(6000), next: { revalidate: 86400 } }
+          );
+          if (postalResponse.ok) {
+            const postalPayload = await postalResponse.json() as Array<{
+              Status?: string;
+              PostOffice?: Array<{
+                Name?: string | null;
+                District?: string | null;
+                State?: string | null;
+                Pincode?: string | null;
+                Block?: string | null;
+                BranchType?: string | null;
+                DeliveryStatus?: string | null;
+              }> | null;
+            }>;
+            const offices = postalPayload[0]?.Status === 'Success'
+              ? postalPayload[0]?.PostOffice || []
+              : [];
+            const normalizePostalName = (value: string) =>
+              value.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '');
+            const targetName = normalizePostalName(nameQuery);
+            const matchingOffices = offices.filter((office) => {
+              const officeName = normalizePostalName(office.Name || '');
+              return officeName && (
+                officeName === targetName ||
+                officeName.startsWith(targetName) ||
+                targetName.startsWith(officeName) ||
+                officeName.includes(targetName) ||
+                targetName.includes(officeName)
+              );
+            });
+            postalContextRows = matchingOffices.map((office) => ({
+              value: office.Name || '',
+              kind: office.BranchType ? `Post Office · ${office.BranchType}` : 'Post Office',
+              city: office.Block || null,
+              town: office.Block || null,
+              village: null,
+              district: office.District || null,
+              state: office.State || null,
+              region: office.State || null,
+              country: 'India',
+              country_code: 'IN',
+              postal_code: office.Pincode || postalContext,
+              context_rank: 0,
+            }));
+          }
+        } catch (postalContextError) {
+          // Keep ordinary locality search available if India Post is briefly unavailable.
+          console.warn('Combined locality and PIN lookup skipped', postalContextError);
+        }
+      }
+
       // For natural typing without commas (for example, "Alathur Tiru"),
       // detect whether the final token is a prefix of a known parent place.
       // Only split it when it matches a real district/taluk in the directory;
@@ -759,6 +821,7 @@ export async function GET(request: Request) {
         promotedCities.filter((item) => geographyRows.includes(item))
       );
       const orderedGeography = [
+        ...postalContextRows,
         ...promotedCities,
         ...tamilNaduTestRows,
         ...indiaLgdRows,
