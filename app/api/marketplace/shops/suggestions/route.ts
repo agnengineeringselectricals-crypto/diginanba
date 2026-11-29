@@ -263,6 +263,63 @@ export async function GET(request: Request) {
         : '';
       const postalContext = hasPostalContext ? words[words.length - 1] : '';
 
+      // Search India Post by office name as well as by PIN. The LGD village
+      // directory does not contain every postal locality (including
+      // Prasanthigram), so postal offices must be a first-class source for
+      // partial locality searches rather than relying on fuzzy village names.
+      let postalNameRows: Array<Record<string, unknown>> = [];
+      if (countryCode === 'IN' && !hasPostalContext && nameQuery.length >= 4) {
+        try {
+          const officeResponse = await fetch(
+            `https://api.postalpincode.in/postoffice/${encodeURIComponent(nameQuery)}`,
+            { signal: AbortSignal.timeout(5000), next: { revalidate: 86400 } }
+          );
+          if (officeResponse.ok) {
+            const officePayload = await officeResponse.json() as Array<{
+              Status?: string;
+              PostOffice?: Array<{
+                Name?: string | null;
+                District?: string | null;
+                State?: string | null;
+                Pincode?: string | null;
+                Block?: string | null;
+                BranchType?: string | null;
+                DeliveryStatus?: string | null;
+              }> | null;
+            }>;
+            const offices = officePayload[0]?.Status === 'Success'
+              ? officePayload[0]?.PostOffice || []
+              : [];
+            const target = nameQuery.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '');
+            postalNameRows = offices
+              .filter((office) => {
+                const officeName = (office.Name || '').toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '');
+                return officeName && (
+                  officeName.startsWith(target) ||
+                  target.startsWith(officeName) ||
+                  officeName.includes(target)
+                );
+              })
+              .map((office) => ({
+                value: office.Name || '',
+                kind: office.BranchType ? `Post Office · ${office.BranchType}` : 'Post Office',
+                city: office.Block || null,
+                town: office.Block || null,
+                village: null,
+                district: office.District || null,
+                state: office.State || null,
+                region: office.State || null,
+                country: 'India',
+                country_code: 'IN',
+                postal_code: office.Pincode || null,
+                context_rank: 0,
+              }));
+          }
+        } catch (postalNameError) {
+          console.warn('India Post office-name lookup skipped', postalNameError);
+        }
+      }
+
       // When a locality is entered together with a PIN (for example,
       // "Prasanthigram 515134"), resolve the locality against the postal
       // offices belonging to that exact PIN before considering fuzzy village
@@ -888,6 +945,7 @@ export async function GET(request: Request) {
         promotedCities.filter((item) => geographyRows.includes(item))
       );
       const orderedGeography = [
+        ...postalNameRows,
         ...postalContextRows,
         ...promotedCities,
         ...tamilNaduTestRows,
