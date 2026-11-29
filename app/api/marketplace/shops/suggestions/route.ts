@@ -480,13 +480,8 @@ export async function GET(request: Request) {
                         NULL::text AS postal_code, NULL::text AS post_office_name,
                         ARRAY[]::text[] AS aliases
                  FROM location_test.tamilnadu_official_villages
-                 WHERE village_name_normalized = ANY($1::text[])
-                    OR EXISTS (
-                      SELECT 1 FROM unnest($1::text[]) AS term
-                      WHERE village_name_normalized LIKE term || '%'
-                         OR village_name_normalized % term
-                         OR term <% village_name_normalized
-                    )
+                 WHERE village_name_normalized LIKE ANY($3::text[])
+                    OR village_name_normalized % ANY($1::text[])
                  UNION
                  SELECT DISTINCT subdistrict_name AS value,
                         lower(regexp_replace(subdistrict_name, '[^a-zA-Z0-9]+', ' ', 'g')) AS normalized,
@@ -495,12 +490,8 @@ export async function GET(request: Request) {
                         NULL::text AS postal_code, NULL::text AS post_office_name,
                         ARRAY[]::text[] AS aliases
                  FROM location_test.tamilnadu_official_villages
-                 WHERE EXISTS (
-                   SELECT 1 FROM unnest($1::text[]) AS term
-                   WHERE lower(regexp_replace(subdistrict_name, '[^a-zA-Z0-9]+', ' ', 'g')) LIKE term || '%'
-                      OR lower(regexp_replace(subdistrict_name, '[^a-zA-Z0-9]+', ' ', 'g')) % term
-                      OR term <% lower(regexp_replace(subdistrict_name, '[^a-zA-Z0-9]+', ' ', 'g'))
-                 )
+                 WHERE lower(regexp_replace(subdistrict_name, '[^a-zA-Z0-9]+', ' ', 'g')) LIKE ANY($3::text[])
+                    OR lower(regexp_replace(subdistrict_name, '[^a-zA-Z0-9]+', ' ', 'g')) % ANY($1::text[])
                  UNION ALL
                  SELECT locality_name AS value, normalized_name AS normalized,
                         district_name AS district, NULL::text AS town,
@@ -575,7 +566,7 @@ export async function GET(request: Request) {
                WHERE match_rank < 2 OR match_score >= 0.50
                ORDER BY context_rank, match_rank, match_score DESC, value
                LIMIT 20`,
-              [fuzzySearchTerms, postalContext || contextQuery]
+              [fuzzySearchTerms, postalContext || contextQuery, fuzzySearchTerms.map((term) => `${term}%`)]
             )
           : Promise.resolve({ rows: [] }),
         // National LGD village/subdistrict/district directory is enabled for
