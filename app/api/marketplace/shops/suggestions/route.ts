@@ -271,22 +271,24 @@ export async function GET(request: Request) {
         const trailingToken = words[words.length - 1];
         try {
           const parentHint = await db.query(
-            `SELECT 1
-             FROM (
-               SELECT district_name AS parent_name FROM location_test.tamilnadu_official_villages
-               UNION
-               SELECT subdistrict_name AS parent_name FROM location_test.tamilnadu_official_villages
-               UNION
-               SELECT district_name_en AS parent_name FROM location_test.india_lgd_districts
-               UNION
-               SELECT subdistrict_name_en AS parent_name FROM location_test.india_lgd_subdistricts
-             ) parents
-             WHERE lower(regexp_replace(COALESCE(parent_name,''),'[^a-zA-Z0-9]+',' ','g'))
-                   LIKE lower($1) || '%'
-             LIMIT 1`,
+            `SELECT (
+               EXISTS (
+                 SELECT 1 FROM location_test.tamilnadu_official_villages
+                 WHERE district_name ILIKE $1 || '%'
+                    OR subdistrict_name ILIKE $1 || '%'
+               )
+               OR EXISTS (
+                 SELECT 1 FROM location_test.india_lgd_districts
+                 WHERE district_name_en ILIKE $1 || '%'
+               )
+               OR EXISTS (
+                 SELECT 1 FROM location_test.india_lgd_subdistricts
+                 WHERE subdistrict_name_en ILIKE $1 || '%'
+               )
+             ) AS matched`,
             [trailingToken]
           );
-          if (parentHint.rows.length > 0) {
+          if (parentHint.rows[0]?.matched === true) {
             nameQuery = words.slice(0, -1).join(' ');
             contextQuery = trailingToken;
           }
