@@ -325,6 +325,73 @@ export async function GET(request: Request) {
         }
       }
 
+      // India Post is the authoritative source for post-office/locality names,
+      // including postal places that are not classified as LGD villages.
+      // The national village dataset does not contain Prasanthigram, so use
+      // the official post-office-name endpoint for short/partial locality
+      // searches rather than allowing unrelated fuzzy village matches.
+      if (countryCode === 'IN' && !hasPostalContext && nameQuery.length >= 4) {
+        try {
+          const postalNameResponse = await fetch(
+            `https://api.postalpincode.in/postoffice/${encodeURIComponent(nameQuery)}`,
+            { signal: AbortSignal.timeout(6000), next: { revalidate: 86400 } }
+          );
+          if (postalNameResponse.ok) {
+            const postalNamePayload = await postalNameResponse.json() as Array<{
+              Status?: string;
+              PostOffice?: Array<{
+                Name?: string | null;
+                District?: string | null;
+                State?: string | null;
+                Pincode?: string | null;
+                Block?: string | null;
+                BranchType?: string | null;
+                DeliveryStatus?: string | null;
+              }> | null;
+            }>;
+            const offices = postalNamePayload[0]?.Status === 'Success'
+              ? postalNamePayload[0]?.PostOffice || []
+              : [];
+            const normalizeOfficeName = (value: string) =>
+              value.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '');
+            const targetOfficeName = normalizeOfficeName(nameQuery);
+            const matchingOffices = offices.filter((office) => {
+              const officeName = normalizeOfficeName(office.Name || '');
+              return officeName.length > 0 && (
+                officeName.startsWith(targetOfficeName) ||
+                targetOfficeName.startsWith(officeName) ||
+                officeName.includes(targetOfficeName)
+              );
+            });
+            const seenPostalNames = new Set<string>();
+            for (const office of matchingOffices) {
+              const key = [
+                office.Name, office.District, office.State, office.Pincode,
+              ].map((part) => (part || '').trim().toLocaleLowerCase('en-IN')).join('|');
+              if (!office.Name || seenPostalNames.has(key)) continue;
+              seenPostalNames.add(key);
+              postalContextRows.push({
+                value: office.Name.replace(/\\s+(S\\.O\\.|B\\.O\\.|H\\.O\\.)$/i, ''),
+                kind: office.BranchType ? `Post Office · ${office.BranchType}` : 'Post Office',
+                city: office.Block || null,
+                town: office.Block || null,
+                village: null,
+                district: office.District || null,
+                state: office.State || null,
+                region: office.State || null,
+                country: 'India',
+                country_code: 'IN',
+                postal_code: office.Pincode || null,
+                context_rank: 0,
+              });
+            }
+          }
+        } catch (postalNameError) {
+          // Directory-backed village/taluk search remains available on API failure.
+          console.warn('India Post locality-name lookup skipped', postalNameError);
+        }
+      }
+
       // For natural typing without commas (for example, "Alathur Tiru"),
       // detect whether the final token is a prefix of a known parent place.
       // Only split it when it matches a real district/taluk in the directory;
