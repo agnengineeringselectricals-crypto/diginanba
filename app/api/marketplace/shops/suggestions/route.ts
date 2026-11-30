@@ -248,7 +248,7 @@ export async function GET(request: Request) {
             ? cachedOffices.rows
             : (await db.query(
                 `SELECT office_name, office_type, district_name, state_name,
-                        pincode, delivery_status, division_name AS block_name
+                        pincode, delivery_status, NULL::text AS block_name
                  FROM location_test.india_postal_offices
                  WHERE office_name_normalized LIKE $1 || '%'
                     OR office_name_normalized LIKE '%' || $1 || '%'
