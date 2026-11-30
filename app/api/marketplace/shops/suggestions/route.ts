@@ -141,8 +141,10 @@ export async function GET(request: Request) {
       const suggestions = postalResult.rows.map((office) => ({
         value: office.office_name || '',
         kind: office.office_type ? `Locality · Post office · ${office.office_type}` : 'Locality · Post office',
-        city: office.division_name || null,
-        town: office.division_name || null,
+        // India Post division is an administrative postal unit, not a verified city/town.
+        // Leave parent-place fields empty until an authoritative hierarchy mapping exists.
+        city: null,
+        town: null,
         village: null,
         district: office.district_name || null,
         state: office.state_name || null,
