@@ -629,15 +629,15 @@ export async function GET(request: Request) {
                        SELECT 1 FROM unnest($1::text[]) AS term
                        WHERE p.normalized = term
                           OR p.normalized LIKE term || '%'
-                          OR similarity(p.normalized, term) >= 0.32
-                          OR word_similarity(term, p.normalized) >= CASE WHEN array_length(regexp_split_to_array($1[1], '\\s+'), 1) > 1 THEN 0.68 ELSE 0.50 END
+                          OR similarity(p.normalized, term) >= 0.48
+                          OR word_similarity(term, p.normalized) >= CASE WHEN array_length(regexp_split_to_array($1[1], '\\s+'), 1) > 1 THEN 0.72 ELSE 0.66 END
                           OR EXISTS (
                             SELECT 1 FROM unnest(p.aliases) AS alias
                             WHERE alias = term
                                OR alias LIKE term || '%'
                                OR alias ILIKE '%' || term || '%'
-                               OR similarity(alias, term) >= 0.32
-                               OR word_similarity(term, alias) >= 0.50
+                               OR similarity(alias, term) >= 0.48
+                               OR word_similarity(term, alias) >= 0.66
                           )
                      )
 
@@ -657,7 +657,7 @@ export async function GET(request: Request) {
                       'IN'::text AS country_code, NULL::text AS region,
                       postal_code, post_office_name, context_rank
                FROM scored
-               WHERE match_rank < 2 OR match_score >= CASE WHEN array_length(regexp_split_to_array($1[1], '\\s+'), 1) > 1 THEN 0.62 ELSE 0.50 END
+               WHERE match_rank < 2 OR match_score >= CASE WHEN array_length(regexp_split_to_array($1[1], '\\s+'), 1) > 1 THEN 0.72 ELSE 0.66 END
                ORDER BY context_rank, match_rank, match_score DESC, value
                LIMIT 20`,
               [fuzzySearchTerms, postalContext || contextQuery, fuzzySearchTerms.map((term) => `${term}%`)]
@@ -707,11 +707,11 @@ export async function GET(request: Request) {
                      OR v.search_name_local_normalized LIKE ANY($3::text[])
                      OR EXISTS (
                        SELECT 1 FROM unnest($1::text[]) term
-                       WHERE similarity(v.village_name_normalized, term) >= 0.34
-                          OR word_similarity(term, v.village_name_normalized) >= 0.48
+                       WHERE similarity(v.village_name_normalized, term) >= 0.48
+                          OR word_similarity(term, v.village_name_normalized) >= 0.66
                           OR (COALESCE(v.search_name_local_normalized,'') <> ''
-                              AND (similarity(v.search_name_local_normalized, term) >= 0.30
-                                OR word_similarity(term, v.search_name_local_normalized) >= 0.42))
+                              AND (similarity(v.search_name_local_normalized, term) >= 0.48
+                                OR word_similarity(term, v.search_name_local_normalized) >= 0.66))
                      )
                    )
                ),
@@ -769,8 +769,8 @@ export async function GET(request: Request) {
                WHERE match_rank < 2
                   OR EXISTS (
                     SELECT 1 FROM unnest($1::text[]) term
-                    WHERE similarity(lower(value), term) >= 0.50
-                       OR word_similarity(term, lower(value)) >= 0.58
+                    WHERE similarity(lower(value), term) >= 0.55
+                       OR word_similarity(term, lower(value)) >= 0.70
                   )
                ORDER BY context_rank, match_rank, value, district NULLS LAST
                LIMIT 40`,
