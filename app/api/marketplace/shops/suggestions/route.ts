@@ -348,50 +348,9 @@ export async function GET(request: Request) {
         }
       }
 
-      // Infer a trailing parent hint only when the complete multi-word input
-      // is NOT already a known locality. This prevents names such as
-      // "Bair Majra" and "Mani Majra" from being split into "Bair" / "Mani".
-      // Explicit comma-separated context and PIN context remain unchanged.
-      if (!hasPostalContext && commaParts.length <= 1 && words.length >= 2) {
-        const trailingToken = words[words.length - 1];
-        try {
-          const parentHint = await db.query(
-            `SELECT
-               (
-                 EXISTS (
-                   SELECT 1 FROM location_test.tamilnadu_official_villages
-                   WHERE district_name ILIKE $1 || '%'
-                      OR subdistrict_name ILIKE $1 || '%'
-                 )
-                 OR EXISTS (
-                   SELECT 1 FROM location_test.india_lgd_districts
-                   WHERE district_name_en ILIKE $1 || '%'
-                 )
-                 OR EXISTS (
-                   SELECT 1 FROM location_test.india_lgd_subdistricts
-                   WHERE subdistrict_name_en ILIKE $1 || '%'
-                 )
-               )
-               AND NOT EXISTS (
-                 SELECT 1 FROM location_test.india_location_directory
-                 WHERE country_code = 'IN'
-                   AND (
-                     village_name_normalized = $2
-                     OR search_name_normalized = $2
-                     OR subdistrict_name ILIKE $2
-                     OR district_name ILIKE $2
-                   )
-               ) AS matched`,
-            [trailingToken, normalized]
-          );
-          if (parentHint.rows[0]?.matched === true) {
-            nameQuery = words.slice(0, -1).join(' ');
-            contextQuery = trailingToken;
-          }
-        } catch (parentLookupError) {
-          console.warn('Location parent-context inference skipped', parentLookupError);
-        }
-      }
+      // Keep unseparated multi-word text intact as a locality name. Parent
+      // context is inferred only when the user explicitly enters a comma,
+      // avoiding an additional database round-trip on every autocomplete key.
       // Common exonyms, historic names and regional nicknames. These map
       // search terms to canonical directory names without changing stored data.
       const aliases: Record<string, string> = {
