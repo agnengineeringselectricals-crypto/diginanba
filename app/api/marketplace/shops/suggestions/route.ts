@@ -280,7 +280,6 @@ export async function GET(request: Request) {
                 OR office_name_normalized LIKE $1 || '%'
                 OR office_name_normalized LIKE '%' || $1 || '%'
                 OR office_name_normalized % $1
-                OR word_similarity($1, office_name_normalized) >= 0.42
              ORDER BY CASE WHEN office_name_normalized = $1 THEN 0
                            WHEN office_name_normalized LIKE $1 || '%' THEN 1
                            WHEN office_name_normalized LIKE '%' || $1 || '%' THEN 2
