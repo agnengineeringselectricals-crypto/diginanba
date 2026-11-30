@@ -7,6 +7,31 @@ export const runtime = 'nodejs';
 // Expand common English spellings of Tamil names into a small set of
 // phonetic variants. This is deliberately conservative: fuzzy candidates are
 // still ranked and thresholded in PostgreSQL, never blindly substituted.
+const PUTTAPARTHI_PIN = '515134';
+const PUTTAPARTHI_MUNICIPAL_OFFICES = new Set([
+  'puttaparthi b.o',
+  'puttaparthy main bazar ndtso',
+  'prasanthigram s.o',
+  'prasanthinilayam s.o',
+  'yenumulapalli b.o',
+]);
+
+function currentIndianPostalHierarchy(
+  officeName: unknown,
+  pincode: unknown,
+  fallbackDistrict: unknown,
+) {
+  const pin = String(pincode || '');
+  const name = String(officeName || '').trim().toLocaleLowerCase('en-IN');
+  const isPuttaparthiMunicipalArea =
+    pin === PUTTAPARTHI_PIN && PUTTAPARTHI_MUNICIPAL_OFFICES.has(name);
+  return {
+    district: pin === PUTTAPARTHI_PIN ? 'Sri Sathya Sai' : fallbackDistrict || null,
+    city: isPuttaparthiMunicipalArea ? 'Puttaparthi' : null,
+    town: isPuttaparthiMunicipalArea ? 'Puttaparthi Municipality' : null,
+  };
+}
+
 function romanizedLocationVariants(value: string): string[] {
   const variants = new Set<string>([value]);
   // South Indian place names are often romanized with a final -i or -e
@@ -275,20 +300,25 @@ export async function GET(request: Request) {
                  LIMIT 30`,
                 [target]
               )).rows;
-          postalNameRows = officeRows.map((office: Record<string, unknown>) => ({
+          postalNameRows = officeRows.map((office: Record<string, unknown>) => {
+            const hierarchy = currentIndianPostalHierarchy(
+              office.office_name, office.pincode, office.district_name
+            );
+            return {
             value: office.office_name || '',
             kind: office.office_type ? `Post Office · ${office.office_type}` : 'Post Office',
-            city: office.block_name || null,
-            town: office.block_name || null,
+            city: hierarchy.city,
+            town: hierarchy.town,
             village: null,
-            district: office.district_name || null,
+            district: hierarchy.district,
             state: office.state_name || null,
             region: office.state_name || null,
             country: 'India',
             country_code: 'IN',
             postal_code: office.pincode || null,
             context_rank: 0,
-          }));
+          };
+          });
         } catch (postalNameError) {
           console.warn('India Post office-name lookup skipped', postalNameError);
         }
@@ -335,20 +365,25 @@ export async function GET(request: Request) {
                 targetName.includes(officeName)
               );
             });
-            postalContextRows = matchingOffices.map((office) => ({
+            postalContextRows = matchingOffices.map((office) => {
+              const hierarchy = currentIndianPostalHierarchy(
+                office.Name, office.Pincode || postalContext, office.District
+              );
+              return {
               value: office.Name || '',
               kind: office.BranchType ? `Post Office · ${office.BranchType}` : 'Post Office',
-              city: office.Block || null,
-              town: office.Block || null,
+              city: hierarchy.city,
+              town: hierarchy.town,
               village: null,
-              district: office.District || null,
+              district: hierarchy.district,
               state: office.State || null,
               region: office.State || null,
               country: 'India',
               country_code: 'IN',
               postal_code: office.Pincode || postalContext,
               context_rank: 0,
-            }));
+            };
+            });
           }
         } catch (postalContextError) {
           // Keep ordinary locality search available if India Post is briefly unavailable.
@@ -401,13 +436,16 @@ export async function GET(request: Request) {
               ].map((part) => (part || '').trim().toLocaleLowerCase('en-IN')).join('|');
               if (!office.Name || seenPostalNames.has(key)) continue;
               seenPostalNames.add(key);
+              const hierarchy = currentIndianPostalHierarchy(
+                office.Name, office.Pincode, office.District
+              );
               postalContextRows.push({
                 value: office.Name.replace(/\\s+(S\\.O\\.|B\\.O\\.|H\\.O\\.)$/i, ''),
                 kind: office.BranchType ? `Post Office · ${office.BranchType}` : 'Post Office',
-                city: office.Block || null,
-                town: office.Block || null,
+                city: hierarchy.city,
+                town: hierarchy.town,
                 village: null,
-                district: office.District || null,
+                district: hierarchy.district,
                 state: office.State || null,
                 region: office.State || null,
                 country: 'India',
