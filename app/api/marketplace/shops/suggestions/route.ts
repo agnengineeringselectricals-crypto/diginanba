@@ -277,8 +277,14 @@ export async function GET(request: Request) {
              WHERE office_name_normalized = $1
                 OR office_name_normalized LIKE $1 || '%'
                 OR office_name_normalized LIKE '%' || $1 || '%'
+                OR office_name_normalized % $1
+                OR word_similarity($1, office_name_normalized) >= 0.42
              ORDER BY CASE WHEN office_name_normalized = $1 THEN 0
-                           WHEN office_name_normalized LIKE $1 || '%' THEN 1 ELSE 2 END,
+                           WHEN office_name_normalized LIKE $1 || '%' THEN 1
+                           WHEN office_name_normalized LIKE '%' || $1 || '%' THEN 2
+                           ELSE 3 END,
+                      GREATEST(similarity(office_name_normalized, $1),
+                               word_similarity($1, office_name_normalized)) DESC,
                       office_name
              LIMIT 30`,
             [target]
@@ -653,15 +659,26 @@ export async function GET(request: Request) {
         countryCode === 'IN'
           ? db.query(
               `WITH candidates AS (
-                 SELECT v.village_name AS value, 'Village'::text AS kind,
+                 SELECT CASE
+                          WHEN EXISTS (SELECT 1 FROM unnest($1::text[]) t
+                                       WHERE lower(COALESCE(v.village_name_local,'')) = lower(t)
+                                          OR lower(COALESCE(v.village_name_local,'')) LIKE lower(t) || '%')
+                          THEN v.village_name_local
+                          ELSE v.village_name
+                        END AS value,
+                        'Village'::text AS kind,
                         NULL::text AS city, v.subdistrict_name AS town,
                         v.village_name AS village, v.district_name AS district,
                         v.state_name AS state, v.state_name AS region,
                         'India'::text AS country, 'IN'::text AS country_code,
                         NULL::text AS postal_code, v.village_lgd_code AS source_id,
-                        CASE WHEN v.village_name_normalized = ANY($1::text[]) THEN 0
-                             WHEN EXISTS (SELECT 1 FROM unnest($1::text[]) t WHERE v.village_name_normalized LIKE t || '%') THEN 1
-                             ELSE 2 END AS match_rank,
+                        CASE
+                          WHEN v.village_name_normalized = ANY($1::text[])
+                            OR lower(COALESCE(v.village_name_local,'')) = ANY(SELECT lower(x) FROM unnest($1::text[]) x) THEN 0
+                          WHEN EXISTS (SELECT 1 FROM unnest($1::text[]) t
+                                       WHERE v.village_name_normalized LIKE t || '%'
+                                          OR lower(COALESCE(v.village_name_local,'')) LIKE lower(t) || '%') THEN 1
+                          ELSE 2 END AS match_rank,
                         CASE WHEN $2 = '' THEN 0
                              WHEN lower(concat_ws(' ', v.subdistrict_name, v.district_name, v.state_name)) LIKE '%' || lower($2) || '%' THEN 0
                              ELSE 1 END AS context_rank
@@ -672,6 +689,16 @@ export async function GET(request: Request) {
                      OR EXISTS (
                        SELECT 1 FROM unnest($1::text[]) t
                        WHERE v.village_name_normalized LIKE t || '%'
+                          OR similarity(v.village_name_normalized, t) >= 0.34
+                          OR word_similarity(t, v.village_name_normalized) >= 0.48
+                     )
+                     OR EXISTS (
+                       SELECT 1 FROM unnest($1::text[]) t
+                       WHERE COALESCE(v.village_name_local,'') <> ''
+                         AND (lower(v.village_name_local) = lower(t)
+                           OR lower(v.village_name_local) LIKE lower(t) || '%'
+                           OR similarity(lower(v.village_name_local), lower(t)) >= 0.30
+                           OR word_similarity(lower(t), lower(v.village_name_local)) >= 0.42)
                      )
                    )
 
