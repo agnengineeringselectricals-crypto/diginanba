@@ -138,22 +138,34 @@ export async function GET(request: Request) {
          LIMIT 60`,
         [q]
       );
-      const suggestions = postalResult.rows.map((office) => ({
-        value: office.office_name || '',
-        kind: office.office_type ? `Locality · Post office · ${office.office_type}` : 'Locality · Post office',
-        // India Post division is an administrative postal unit, not a verified city/town.
-        // Leave parent-place fields empty until an authoritative hierarchy mapping exists.
-        city: null,
-        town: null,
-        village: null,
-        district: office.district_name || null,
-        state: office.state_name || null,
-        region: office.state_name || null,
-        country: 'India',
-        country_code: 'IN',
-        postal_code: office.pincode || q,
-        delivery_status: office.delivery_status || null,
-      }));
+      const puttaparthiOfficeNames = new Set([
+        'puttaparthi b.o',
+        'puttaparthy main bazar ndtso',
+        'prasanthigram s.o',
+        'prasanthinilayam s.o',
+        'yenumulapalli b.o',
+      ]);
+      const suggestions = postalResult.rows.map((office) => {
+        const officeName = String(office.office_name || '').trim().toLocaleLowerCase('en-IN');
+        const isPuttaparthiMunicipalArea =
+          office.pincode === '515134' && puttaparthiOfficeNames.has(officeName);
+        return {
+          value: office.office_name || '',
+          kind: office.office_type ? `Locality · Post office · ${office.office_type}` : 'Locality · Post office',
+          // A postal division is a mail-routing unit, not a town.
+          // Apply the verified current municipal hierarchy for Puttaparthi PIN 515134.
+          city: isPuttaparthiMunicipalArea ? 'Puttaparthi' : null,
+          town: isPuttaparthiMunicipalArea ? 'Puttaparthi Municipality' : null,
+          village: null,
+          district: office.pincode === '515134' ? 'Sri Sathya Sai' : office.district_name || null,
+          state: office.state_name || null,
+          region: office.state_name || null,
+          country: 'India',
+          country_code: 'IN',
+          postal_code: office.pincode || q,
+          delivery_status: office.delivery_status || null,
+        };
+      });
       return NextResponse.json({
         suggestions,
         postal_code: q.length === 6 ? q : undefined,
