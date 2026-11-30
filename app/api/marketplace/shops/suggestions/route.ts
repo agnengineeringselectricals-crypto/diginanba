@@ -123,76 +123,34 @@ export async function GET(request: Request) {
   const q = (url.searchParams.get('q') || '').trim().slice(0, 100);
   const requestedCountry = (url.searchParams.get('country') || 'IN').trim().toUpperCase();
   const countryCode = /^[A-Z]{2}$/.test(requestedCountry) ? requestedCountry : 'IN';
-  // Indian PIN-code lookup is intentionally restricted to Tamil Nadu while
-  // the state-level staging rollout is being validated. Start suggestions at
-  // five digits: India Post exposes exact six-digit lookup, so expand a
-  // five-digit prefix into its ten possible final digits and merge the offices.
-  if (type === 'locations' && countryCode === 'IN' && /^\d{5,6}$/.test(q)) {
+  // Use the nationwide Neon postal-office cache for both five-digit prefixes
+  // and exact six-digit PIN searches. This avoids ten external API requests for
+  // a five-digit prefix and returns every office mapped to the entered PIN.
+  if (type === 'locations' && countryCode === 'IN' && /^\\d{5,6}$/.test(q)) {
     try {
-      const candidatePins = q.length === 6 ? [q] : Array.from({ length: 10 }, (_, digit) => q + digit);
-      const postalResults = await Promise.allSettled(candidatePins.map(async (pin) => {
-        const postalResponse = await fetch(
-          `https://api.postalpincode.in/pincode/${encodeURIComponent(pin)}`,
-          { signal: AbortSignal.timeout(6000), next: { revalidate: 86400 } }
-        );
-        if (!postalResponse.ok) throw new Error(`Postal lookup returned HTTP ${postalResponse.status}`);
-        return await postalResponse.json() as Array<{
-          Status?: string;
-          PostOffice?: Array<{
-            Name?: string | null;
-            District?: string | null;
-            State?: string | null;
-            Pincode?: string | null;
-            Block?: string | null;
-            BranchType?: string | null;
-            DeliveryStatus?: string | null;
-          }> | null;
-        }>;
-      }));
-      const successfulResults = postalResults.filter(
-        (result): result is PromiseFulfilledResult<Array<{
-          Status?: string;
-          PostOffice?: Array<{
-            Name?: string | null;
-            District?: string | null;
-            State?: string | null;
-            Pincode?: string | null;
-            Block?: string | null;
-            BranchType?: string | null;
-            DeliveryStatus?: string | null;
-          }> | null;
-        }>> => result.status === 'fulfilled'
+      const postalResult = await db.query(
+        `SELECT office_name, office_type, district_name, state_name,
+                pincode, delivery_status, division_name
+         FROM location_test.india_postal_offices
+         WHERE pincode LIKE $1 || '%'
+         ORDER BY CASE WHEN pincode = $1 THEN 0 ELSE 1 END,
+                  state_name, district_name, office_name
+         LIMIT 60`,
+        [q]
       );
-      if (successfulResults.length === 0) throw new Error('All India Post prefix lookups failed');
-      const allOffices = successfulResults.flatMap((result) => {
-        const record = Array.isArray(result.value) ? result.value[0] : undefined;
-        return record?.Status === 'Success' && Array.isArray(record.PostOffice) ? record.PostOffice : [];
-      });
-      // India Post is country-wide. Keep every matching post office for a
-      // five- or six-digit query; a PIN may map to multiple offices/localities.
-      const matchingOffices = allOffices.filter((office) =>
-        (office.Pincode || '').startsWith(q)
-      );
-      const uniqueOffices = new Map<string, (typeof matchingOffices)[number]>();
-      for (const office of matchingOffices) {
-        const key = [
-          office.Name, office.District, office.Block, office.Pincode,
-        ].map((part) => (part || '').trim().toLocaleLowerCase('en-IN')).join('|');
-        if (office.Name && !uniqueOffices.has(key)) uniqueOffices.set(key, office);
-      }
-      const suggestions = Array.from(uniqueOffices.values()).slice(0, 30).map((office) => ({
-        value: office.Name || '',
-        kind: office.BranchType ? `Locality · Post office · ${office.BranchType}` : 'Locality · Post office',
-        city: office.Block || null,
-        town: office.Block || null,
+      const suggestions = postalResult.rows.map((office) => ({
+        value: office.office_name || '',
+        kind: office.office_type ? `Locality · Post office · ${office.office_type}` : 'Locality · Post office',
+        city: office.division_name || null,
+        town: office.division_name || null,
         village: null,
-        district: office.District || null,
-        state: office.State || null,
-        region: office.State || null,
+        district: office.district_name || null,
+        state: office.state_name || null,
+        region: office.state_name || null,
         country: 'India',
         country_code: 'IN',
-        postal_code: office.Pincode || q,
-        delivery_status: office.DeliveryStatus || null,
+        postal_code: office.pincode || q,
+        delivery_status: office.delivery_status || null,
       }));
       return NextResponse.json({
         suggestions,
@@ -201,7 +159,7 @@ export async function GET(request: Request) {
         country_code: 'IN',
       });
     } catch (postalError) {
-      console.error('Tamil Nadu PIN-code lookup failed', postalError);
+      console.error('Neon India PIN-code lookup failed', postalError);
       return NextResponse.json({
         error: 'PIN-code lookup is temporarily unavailable. You can still search by locality or village name.',
         suggestions: [],
@@ -283,72 +241,28 @@ export async function GET(request: Request) {
              LIMIT 30`,
             [target]
           );
-          let officeRows = cachedOffices.rows;
-          if (officeRows.length === 0) {
-            const officeResponse = await fetch(
-              `https://api.postalpincode.in/postoffice/${encodeURIComponent(nameQuery)}`,
-              { signal: AbortSignal.timeout(2500), next: { revalidate: 86400 } }
-            );
-            if (officeResponse.ok) {
-              const officePayload = await officeResponse.json() as Array<{
-                Status?: string;
-                PostOffice?: Array<{
-                  Name?: string | null;
-                  District?: string | null;
-                  State?: string | null;
-                  Pincode?: string | null;
-                  Block?: string | null;
-                  BranchType?: string | null;
-                  DeliveryStatus?: string | null;
-                }> | null;
-              }>;
-              const offices = officePayload[0]?.Status === 'Success'
-                ? officePayload[0]?.PostOffice || []
-                : [];
-              const matchingOffices = offices.filter((office) => {
-                const officeName = (office.Name || '').toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '');
-                return officeName && (
-                  officeName.startsWith(target) ||
-                  target.startsWith(officeName) ||
-                  officeName.includes(target)
-                );
-              });
-              if (matchingOffices.length) {
-                await db.query(
-                  `INSERT INTO location_test.india_postal_offices
-                     (office_name, office_name_normalized, pincode, office_type,
-                      delivery_status, district_name, state_name, source_name)
-                   SELECT x.office_name, x.office_name_normalized, x.pincode,
-                          x.office_type, x.delivery_status, x.district_name,
-                          x.state_name, 'India Post API cache'
-                   FROM jsonb_to_recordset($1::jsonb) AS x(
-                     office_name text, office_name_normalized text, pincode text,
-                     office_type text, delivery_status text, district_name text,
-                     state_name text
-                   )
-                   ON CONFLICT (pincode, office_name, district_name, state_name) DO NOTHING`,
-                  [JSON.stringify(matchingOffices.map((office) => ({
-                    office_name: office.Name || '',
-                    office_name_normalized: (office.Name || '').toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, ''),
-                    pincode: office.Pincode || '',
-                    office_type: office.BranchType || null,
-                    delivery_status: office.DeliveryStatus || null,
-                    district_name: office.District || '',
-                    state_name: office.State || '',
-                  })))]
-                );
-              }
-              officeRows = matchingOffices.map((office) => ({
-                office_name: office.Name || '',
-                office_type: office.BranchType || null,
-                district_name: office.District || null,
-                state_name: office.State || null,
-                pincode: office.Pincode || null,
-                delivery_status: office.DeliveryStatus || null,
-                block_name: office.Block || null,
-              }));
-            }
-          }
+          // The national postal directory is already cached in Neon. Search
+          // exact/prefix names first, then contained terms, without calling the
+          // external India Post API on ordinary locality searches.
+          const officeRows = cachedOffices.rows.length
+            ? cachedOffices.rows
+            : (await db.query(
+                `SELECT office_name, office_type, district_name, state_name,
+                        pincode, delivery_status, division_name AS block_name
+                 FROM location_test.india_postal_offices
+                 WHERE office_name_normalized LIKE '%' || $1 || '%'
+                    OR EXISTS (
+                      SELECT 1 FROM unnest(regexp_split_to_array($1, '')) AS ch
+                    )
+                 ORDER BY CASE
+                            WHEN office_name_normalized = $1 THEN 0
+                            WHEN office_name_normalized LIKE $1 || '%' THEN 1
+                            ELSE 2
+                          END,
+                          office_name
+                 LIMIT 30`,
+                [target]
+              )).rows;
           postalNameRows = officeRows.map((office: Record<string, unknown>) => ({
             value: office.office_name || '',
             kind: office.office_type ? `Post Office · ${office.office_type}` : 'Post Office',
