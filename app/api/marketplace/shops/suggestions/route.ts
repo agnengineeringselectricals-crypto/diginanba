@@ -396,18 +396,16 @@ export async function GET(request: Request) {
       };
       const canonicalQuery = aliases[nameQuery] || nameQuery;
       const compactQuery = canonicalQuery.replace(/[^a-z0-9]/g, '');
-      // The current Indian LGD/local-name sources store Latin-script names,
-      // not native Tamil/Telugu/etc. text. Never feed an unsupported script into
-      // Latin fuzzy matching: it can produce unrelated villages with near-zero
-      // semantic relevance. Return no geography candidates until native-script
-      // aliases are available in the directory.
+      // For Latin input, expand conservative romanisation variants. For
+      // native-script input, search the same script directly (exact/prefix
+      // first); never transliterate it into Latin or compare it with Latin names.
       const hasLatinSearchText = /[a-z0-9]/i.test(canonicalQuery);
       const fuzzySearchTerms = hasLatinSearchText
         ? Array.from(new Set([
             ...romanizedLocationVariants(canonicalQuery),
             ...romanizedLocationVariants(compactQuery),
           ])).slice(0, 16)
-        : [];
+        : [canonicalQuery];
       const cityMatches = (countryCode === 'IN' ? INDIAN_CITIES : [])
         .filter((item) => item.value.toLocaleLowerCase('en-IN').includes(canonicalQuery)
           || item.value.toLocaleLowerCase('en-IN').startsWith(canonicalQuery))
