@@ -126,7 +126,7 @@ export async function GET(request: Request) {
   // Use the nationwide Neon postal-office cache for both five-digit prefixes
   // and exact six-digit PIN searches. This avoids ten external API requests for
   // a five-digit prefix and returns every office mapped to the entered PIN.
-  if (type === 'locations' && countryCode === 'IN' && /^\\d{5,6}$/.test(q)) {
+  if (type === 'locations' && countryCode === 'IN' && /^\d{5,6}$/.test(q)) {
     try {
       const postalResult = await db.query(
         `SELECT office_name, office_type, district_name, state_name,
