@@ -274,32 +274,16 @@ export async function GET(request: Request) {
             `SELECT office_name, office_type, district_name, state_name,
                     pincode, delivery_status, NULL::text AS block_name
              FROM location_test.india_postal_offices
-             WHERE office_name_normalized LIKE $1 || '%'
-             ORDER BY CASE WHEN office_name_normalized = $1 THEN 0 ELSE 1 END,
+             WHERE office_name_normalized = $1
+                OR office_name_normalized LIKE $1 || '%'
+                OR office_name_normalized LIKE '%' || $1 || '%'
+             ORDER BY CASE WHEN office_name_normalized = $1 THEN 0
+                           WHEN office_name_normalized LIKE $1 || '%' THEN 1 ELSE 2 END,
                       office_name
              LIMIT 30`,
             [target]
           );
-          // The national postal directory is already cached in Neon. Search
-          // exact/prefix names first, then contained terms, without calling the
-          // external India Post API on ordinary locality searches.
-          const officeRows = cachedOffices.rows.length
-            ? cachedOffices.rows
-            : (await db.query(
-                `SELECT office_name, office_type, district_name, state_name,
-                        pincode, delivery_status, NULL::text AS block_name
-                 FROM location_test.india_postal_offices
-                 WHERE office_name_normalized LIKE $1 || '%'
-                    OR office_name_normalized LIKE '%' || $1 || '%'
-                 ORDER BY CASE
-                            WHEN office_name_normalized = $1 THEN 0
-                            WHEN office_name_normalized LIKE $1 || '%' THEN 1
-                            ELSE 2
-                          END,
-                          office_name
-                 LIMIT 30`,
-                [target]
-              )).rows;
+          const officeRows = cachedOffices.rows;
           postalNameRows = officeRows.map((office: Record<string, unknown>) => {
             const hierarchy = currentIndianPostalHierarchy(
               office.office_name, office.pincode, office.district_name
@@ -324,143 +308,39 @@ export async function GET(request: Request) {
         }
       }
 
-      // When a locality is entered together with a PIN (for example,
-      // "Prasanthigram 515134"), resolve the locality against the postal
-      // offices belonging to that exact PIN before considering fuzzy village
-      // matches from other states. The national LGD village directory does
-      // not contain PIN mappings, so it must never guess this relationship.
+      // Resolve locality + six-digit PIN from Neon, not a per-keystroke external API call.
       let postalContextRows: Array<Record<string, unknown>> = [];
       if (countryCode === 'IN' && postalContext.length === 6) {
         try {
-          const postalResponse = await fetch(
-            `https://api.postalpincode.in/pincode/${encodeURIComponent(postalContext)}`,
-            { signal: AbortSignal.timeout(6000), next: { revalidate: 86400 } }
+          const targetName = nameQuery.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '');
+          const cachedPostalContext = await db.query(
+            `SELECT office_name, office_type, district_name, state_name, pincode, delivery_status
+             FROM location_test.india_postal_offices
+             WHERE pincode = $1 AND ($2 = '' OR office_name_normalized = $2
+               OR office_name_normalized LIKE $2 || '%' OR office_name_normalized LIKE '%' || $2 || '%')
+             ORDER BY CASE WHEN office_name_normalized = $2 THEN 0
+                           WHEN office_name_normalized LIKE $2 || '%' THEN 1 ELSE 2 END, office_name
+             LIMIT 30`,
+            [postalContext, targetName]
           );
-          if (postalResponse.ok) {
-            const postalPayload = await postalResponse.json() as Array<{
-              Status?: string;
-              PostOffice?: Array<{
-                Name?: string | null;
-                District?: string | null;
-                State?: string | null;
-                Pincode?: string | null;
-                Block?: string | null;
-                BranchType?: string | null;
-                DeliveryStatus?: string | null;
-              }> | null;
-            }>;
-            const offices = postalPayload[0]?.Status === 'Success'
-              ? postalPayload[0]?.PostOffice || []
-              : [];
-            const normalizePostalName = (value: string) =>
-              value.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '');
-            const targetName = normalizePostalName(nameQuery);
-            const matchingOffices = offices.filter((office) => {
-              const officeName = normalizePostalName(office.Name || '');
-              return officeName && (
-                officeName === targetName ||
-                officeName.startsWith(targetName) ||
-                targetName.startsWith(officeName) ||
-                officeName.includes(targetName) ||
-                targetName.includes(officeName)
-              );
-            });
-            postalContextRows = matchingOffices.map((office) => {
-              const hierarchy = currentIndianPostalHierarchy(
-                office.Name, office.Pincode || postalContext, office.District
-              );
-              return {
-              value: office.Name || '',
-              kind: office.BranchType ? `Post Office · ${office.BranchType}` : 'Post Office',
-              city: hierarchy.city,
-              town: hierarchy.town,
-              village: null,
-              district: hierarchy.district,
-              state: office.State || null,
-              region: office.State || null,
-              country: 'India',
-              country_code: 'IN',
-              postal_code: office.Pincode || postalContext,
-              context_rank: 0,
+          postalContextRows = cachedPostalContext.rows.map((office: Record<string, unknown>) => {
+            const hierarchy = currentIndianPostalHierarchy(office.office_name, office.pincode, office.district_name);
+            return {
+              value: office.office_name || '',
+              kind: office.office_type ? `Post Office · ${office.office_type}` : 'Post Office',
+              city: hierarchy.city, town: hierarchy.town, village: null,
+              district: hierarchy.district, state: office.state_name || null,
+              region: office.state_name || null, country: 'India', country_code: 'IN',
+              postal_code: office.pincode || postalContext,
+              delivery_status: office.delivery_status || null, context_rank: 0,
             };
-            });
-          }
+          });
         } catch (postalContextError) {
-          // Keep ordinary locality search available if India Post is briefly unavailable.
-          console.warn('Combined locality and PIN lookup skipped', postalContextError);
+          console.warn('Neon locality and PIN lookup skipped', postalContextError);
         }
       }
 
-      // India Post is the authoritative source for post-office/locality names,
-      // including postal places that are not classified as LGD villages.
-      // The national village dataset does not contain Prasanthigram, so use
-      // the official post-office-name endpoint for short/partial locality
-      // searches rather than allowing unrelated fuzzy village matches.
-      if (countryCode === 'IN' && !hasPostalContext && nameQuery.length >= 4) {
-        try {
-          const postalNameResponse = await fetch(
-            `https://api.postalpincode.in/postoffice/${encodeURIComponent(nameQuery)}`,
-            { signal: AbortSignal.timeout(6000), next: { revalidate: 86400 } }
-          );
-          if (postalNameResponse.ok) {
-            const postalNamePayload = await postalNameResponse.json() as Array<{
-              Status?: string;
-              PostOffice?: Array<{
-                Name?: string | null;
-                District?: string | null;
-                State?: string | null;
-                Pincode?: string | null;
-                Block?: string | null;
-                BranchType?: string | null;
-                DeliveryStatus?: string | null;
-              }> | null;
-            }>;
-            const offices = postalNamePayload[0]?.Status === 'Success'
-              ? postalNamePayload[0]?.PostOffice || []
-              : [];
-            const normalizeOfficeName = (value: string) =>
-              value.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '');
-            const targetOfficeName = normalizeOfficeName(nameQuery);
-            const matchingOffices = offices.filter((office) => {
-              const officeName = normalizeOfficeName(office.Name || '');
-              return officeName.length > 0 && (
-                officeName.startsWith(targetOfficeName) ||
-                targetOfficeName.startsWith(officeName) ||
-                officeName.includes(targetOfficeName)
-              );
-            });
-            const seenPostalNames = new Set<string>();
-            for (const office of matchingOffices) {
-              const key = [
-                office.Name, office.District, office.State, office.Pincode,
-              ].map((part) => (part || '').trim().toLocaleLowerCase('en-IN')).join('|');
-              if (!office.Name || seenPostalNames.has(key)) continue;
-              seenPostalNames.add(key);
-              const hierarchy = currentIndianPostalHierarchy(
-                office.Name, office.Pincode, office.District
-              );
-              postalContextRows.push({
-                value: office.Name.replace(/\\s+(S\\.O\\.|B\\.O\\.|H\\.O\\.)$/i, ''),
-                kind: office.BranchType ? `Post Office · ${office.BranchType}` : 'Post Office',
-                city: hierarchy.city,
-                town: hierarchy.town,
-                village: null,
-                district: hierarchy.district,
-                state: office.State || null,
-                region: office.State || null,
-                country: 'India',
-                country_code: 'IN',
-                postal_code: office.Pincode || null,
-                context_rank: 0,
-              });
-            }
-          }
-        } catch (postalNameError) {
-          // Directory-backed village/taluk search remains available on API failure.
-          console.warn('India Post locality-name lookup skipped', postalNameError);
-        }
-      }
-
+      // Cached India Post office names are served from Neon; no external request per keystroke.
       // For natural typing without commas (for example, "Alathur Tiru"),
       // detect whether the final token is a prefix of a known parent place.
       // Only split it when it matches a real district/taluk in the directory;
@@ -734,7 +614,7 @@ export async function GET(request: Request) {
                        WHERE p.normalized = term
                           OR p.normalized LIKE term || '%'
                           OR similarity(p.normalized, term) >= 0.32
-                          OR word_similarity(term, p.normalized) >= 0.50
+                          OR word_similarity(term, p.normalized) >= CASE WHEN array_length(regexp_split_to_array($1[1], '\\s+'), 1) > 1 THEN 0.68 ELSE 0.50 END
                           OR EXISTS (
                             SELECT 1 FROM unnest(p.aliases) AS alias
                             WHERE alias = term
@@ -761,7 +641,7 @@ export async function GET(request: Request) {
                       'IN'::text AS country_code, NULL::text AS region,
                       postal_code, post_office_name, context_rank
                FROM scored
-               WHERE match_rank < 2 OR match_score >= 0.50
+               WHERE match_rank < 2 OR match_score >= CASE WHEN array_length(regexp_split_to_array($1[1], '\\s+'), 1) > 1 THEN 0.62 ELSE 0.50 END
                ORDER BY context_rank, match_rank, match_score DESC, value
                LIMIT 20`,
               [fuzzySearchTerms, postalContext || contextQuery, fuzzySearchTerms.map((term) => `${term}%`)]
