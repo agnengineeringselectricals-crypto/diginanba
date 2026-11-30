@@ -635,7 +635,47 @@ export async function GET(request: Request) {
         // exceptions and older locality records.
         countryCode === 'IN'
           ? db.query(
-              `WITH village_matches AS (
+              `WITH village_candidate_rows AS (
+                 -- Split exact, prefix, similarity and word-similarity matching
+                 -- into independent indexable branches. The previous OR/EXISTS
+                 -- predicate forced a sequential scan of all 677k India rows.
+                 SELECT ctid FROM location_test.india_location_directory
+                 WHERE country_code = 'IN' AND village_name_normalized = ANY($1::text[])
+                 UNION
+                 SELECT ctid FROM location_test.india_location_directory
+                 WHERE country_code = 'IN' AND village_name_normalized LIKE ANY($3::text[])
+                 UNION
+                 SELECT ctid FROM location_test.india_location_directory
+                 WHERE country_code = 'IN' AND village_name_normalized % ANY($1::text[])
+                   AND EXISTS (SELECT 1 FROM unnest($1::text[]) term
+                               WHERE similarity(village_name_normalized, term) >= 0.48)
+                 UNION
+                 SELECT ctid FROM location_test.india_location_directory
+                 WHERE country_code = 'IN' AND village_name_normalized %> ANY($1::text[])
+                   AND EXISTS (SELECT 1 FROM unnest($1::text[]) term
+                               WHERE word_similarity(term, village_name_normalized) >= 0.66)
+                 UNION
+                 SELECT ctid FROM location_test.india_location_directory
+                 WHERE country_code = 'IN' AND search_name_local_normalized IS NOT NULL
+                   AND search_name_local_normalized = ANY($1::text[])
+                 UNION
+                 SELECT ctid FROM location_test.india_location_directory
+                 WHERE country_code = 'IN' AND search_name_local_normalized IS NOT NULL
+                   AND search_name_local_normalized LIKE ANY($3::text[])
+                 UNION
+                 SELECT ctid FROM location_test.india_location_directory
+                 WHERE country_code = 'IN' AND search_name_local_normalized IS NOT NULL
+                   AND search_name_local_normalized % ANY($1::text[])
+                   AND EXISTS (SELECT 1 FROM unnest($1::text[]) term
+                               WHERE similarity(search_name_local_normalized, term) >= 0.48)
+                 UNION
+                 SELECT ctid FROM location_test.india_location_directory
+                 WHERE country_code = 'IN' AND search_name_local_normalized IS NOT NULL
+                   AND search_name_local_normalized %> ANY($1::text[])
+                   AND EXISTS (SELECT 1 FROM unnest($1::text[]) term
+                               WHERE word_similarity(term, search_name_local_normalized) >= 0.66)
+               ),
+               village_matches AS (
                  SELECT
                    CASE
                      WHEN v.search_name_local_normalized = ANY($1::text[])
@@ -664,21 +704,8 @@ export async function GET(request: Request) {
                         WHEN lower(concat_ws(' ', v.subdistrict_name, v.district_name, v.state_name)) LIKE '%' || lower($2) || '%' THEN 0
                         ELSE 1 END AS context_rank
                  FROM location_test.india_location_directory v
+                 JOIN village_candidate_rows c ON v.ctid = c.ctid
                  WHERE v.country_code = 'IN'
-                   AND (
-                     v.village_name_normalized = ANY($1::text[])
-                     OR v.search_name_local_normalized = ANY($1::text[])
-                     OR v.village_name_normalized LIKE ANY($3::text[])
-                     OR v.search_name_local_normalized LIKE ANY($3::text[])
-                     OR EXISTS (
-                       SELECT 1 FROM unnest($1::text[]) term
-                       WHERE similarity(v.village_name_normalized, term) >= 0.48
-                          OR word_similarity(term, v.village_name_normalized) >= 0.66
-                          OR (COALESCE(v.search_name_local_normalized,'') <> ''
-                              AND (similarity(v.search_name_local_normalized, term) >= 0.48
-                                OR word_similarity(term, v.search_name_local_normalized) >= 0.66))
-                     )
-                   )
                ),
                subdistrict_matches AS (
                  SELECT DISTINCT
