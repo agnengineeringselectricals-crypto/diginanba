@@ -265,7 +265,9 @@ export async function GET(request: Request) {
       // Prasanthigram), so postal offices must be a first-class source for
       // partial locality searches rather than relying on fuzzy village names.
       let postalNameRows: Array<Record<string, unknown>> = [];
-      if (countryCode === 'IN' && !hasPostalContext && nameQuery.length >= 4) {
+      if (countryCode === 'IN' && !hasPostalContext && nameQuery.length >= 4 && /[a-z0-9]/i.test(nameQuery)) {
+        // India Post office names are stored in Latin script. Do not turn a
+        // native-script query into an empty target, which would match every row.
         const target = nameQuery.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '');
         try {
           // Prefer the local postal-office cache so repeat searches do not
@@ -896,7 +898,7 @@ export async function GET(request: Request) {
           .toLocaleLowerCase('en-IN')
           .normalize('NFD')
           .replace(/[\\u0300-\\u036f]/g, '')
-          .replace(/[^a-z0-9]+/g, ' ')
+          .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
           .trim();
         const target = normalize(canonicalQuery);
         const score = (item: Record<string, unknown>) => {
