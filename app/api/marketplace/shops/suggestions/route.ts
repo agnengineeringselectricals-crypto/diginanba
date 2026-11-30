@@ -927,8 +927,8 @@ export async function GET(request: Request) {
         const normalize = (value: unknown) => String(value || '')
           .toLocaleLowerCase('en-IN')
           .normalize('NFD')
-          .replace(/[\\u0300-\\u036f]/g, '')
-          .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^\p{L}\p{N}]+/gu, ' ')
           .trim();
         const target = normalize(canonicalQuery);
         const score = (item: Record<string, unknown>) => {
