@@ -348,39 +348,47 @@ export async function GET(request: Request) {
         }
       }
 
-      // Cached India Post office names are served from Neon; no external request per keystroke.
-      // For natural typing without commas (for example, "Alathur Tiru"),
-      // detect whether the final token is a prefix of a known parent place.
-      // Only split it when it matches a real district/taluk in the directory;
-      // otherwise preserve the complete multi-word locality name.
+      // Infer a trailing parent hint only when the complete multi-word input
+      // is NOT already a known locality. This prevents names such as
+      // "Bair Majra" and "Mani Majra" from being split into "Bair" / "Mani".
+      // Explicit comma-separated context and PIN context remain unchanged.
       if (!hasPostalContext && commaParts.length <= 1 && words.length >= 2) {
         const trailingToken = words[words.length - 1];
         try {
           const parentHint = await db.query(
-            `SELECT (
-               EXISTS (
-                 SELECT 1 FROM location_test.tamilnadu_official_villages
-                 WHERE district_name ILIKE $1 || '%'
-                    OR subdistrict_name ILIKE $1 || '%'
+            `SELECT
+               (
+                 EXISTS (
+                   SELECT 1 FROM location_test.tamilnadu_official_villages
+                   WHERE district_name ILIKE $1 || '%'
+                      OR subdistrict_name ILIKE $1 || '%'
+                 )
+                 OR EXISTS (
+                   SELECT 1 FROM location_test.india_lgd_districts
+                   WHERE district_name_en ILIKE $1 || '%'
+                 )
+                 OR EXISTS (
+                   SELECT 1 FROM location_test.india_lgd_subdistricts
+                   WHERE subdistrict_name_en ILIKE $1 || '%'
+                 )
                )
-               OR EXISTS (
-                 SELECT 1 FROM location_test.india_lgd_districts
-                 WHERE district_name_en ILIKE $1 || '%'
-               )
-               OR EXISTS (
-                 SELECT 1 FROM location_test.india_lgd_subdistricts
-                 WHERE subdistrict_name_en ILIKE $1 || '%'
-               )
-             ) AS matched`,
-            [trailingToken]
+               AND NOT EXISTS (
+                 SELECT 1 FROM location_test.india_location_directory
+                 WHERE country_code = 'IN'
+                   AND (
+                     village_name_normalized = $2
+                     OR search_name_normalized = $2
+                     OR subdistrict_name ILIKE $2
+                     OR district_name ILIKE $2
+                   )
+               ) AS matched`,
+            [trailingToken, normalized]
           );
           if (parentHint.rows[0]?.matched === true) {
             nameQuery = words.slice(0, -1).join(' ');
             contextQuery = trailingToken;
           }
         } catch (parentLookupError) {
-          // Parent-context inference is an enhancement; normal locality
-          // search remains available if one optional directory is unavailable.
           console.warn('Location parent-context inference skipped', parentLookupError);
         }
       }
