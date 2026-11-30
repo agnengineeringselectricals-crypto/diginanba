@@ -250,10 +250,8 @@ export async function GET(request: Request) {
                 `SELECT office_name, office_type, district_name, state_name,
                         pincode, delivery_status, division_name AS block_name
                  FROM location_test.india_postal_offices
-                 WHERE office_name_normalized LIKE '%' || $1 || '%'
-                    OR EXISTS (
-                      SELECT 1 FROM unnest(regexp_split_to_array($1, '')) AS ch
-                    )
+                 WHERE office_name_normalized LIKE $1 || '%'
+                    OR office_name_normalized LIKE '%' || $1 || '%'
                  ORDER BY CASE
                             WHEN office_name_normalized = $1 THEN 0
                             WHEN office_name_normalized LIKE $1 || '%' THEN 1
