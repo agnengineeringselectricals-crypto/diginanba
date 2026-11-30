@@ -955,12 +955,15 @@ export async function GET(request: Request) {
           const ratio = distance / Math.max(target.length, value.length, 1);
           return ratio <= 0.35 ? 2 + ratio : 3 + ratio;
         };
-        const leftContext = Number((a as Record<string, unknown>).context_rank ?? 1);
-        const rightContext = Number((b as Record<string, unknown>).context_rank ?? 1);
-        if (leftContext !== rightContext) return leftContext - rightContext;
+        // Relevance must outrank optional parent-context hints. A fuzzy
+        // result with a matching trailing token must never hide an exact
+        // locality match (for example, Bair Majra or Attawa).
         const left = score(a as Record<string, unknown>);
         const right = score(b as Record<string, unknown>);
         if (left !== right) return left - right;
+        const leftContext = Number((a as Record<string, unknown>).context_rank ?? 1);
+        const rightContext = Number((b as Record<string, unknown>).context_rank ?? 1);
+        if (leftContext !== rightContext) return leftContext - rightContext;
         const leftParentMatch = normalize(a.town) === normalize(a.value) ? 0 : 1;
         const rightParentMatch = normalize(b.town) === normalize(b.value) ? 0 : 1;
         if (leftParentMatch !== rightParentMatch) return leftParentMatch - rightParentMatch;
