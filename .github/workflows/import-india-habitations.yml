@@ -1,0 +1,68 @@
+name: Import nationwide PMGSY habitations to staging
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/import-india-habitations.yml"
+      - "scripts/import-india-habitations.mjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diginanba-india-habitation-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install importer dependencies
+        run: npm install --no-save pg csv-parse duckdb
+
+      - name: Download PMGSY source snapshot
+        run: |
+          curl --fail --location --retry 3 --retry-delay 5 "https://github.com/yashveeeeeeer/india-geodata/releases/download/admin/habitations/PMGSY_Habitations.parquet" --output /tmp/PMGSY_Habitations.parquet
+          curl --fail --location --retry 3 --retry-delay 5 "https://github.com/yashveeeeeeer/india-geodata/releases/download/admin/habitations/PMGSY_Masterdata.csv" --output /tmp/PMGSY_Masterdata.csv
+          echo "35ea234b0038802e3fcea25fbc9a489fd21c192580722eac885d4d87558b549c  /tmp/PMGSY_Habitations.parquet" | sha256sum --check
+          echo "8cf47572b2a76b75e2b04ec6c2346739c61276dbb34e24df7ee70c18f34e7f4e  /tmp/PMGSY_Masterdata.csv" | sha256sum --check
+
+      - name: Join official PMGSY master names and export CSV
+        run: |
+          python - <<'PY'
+          import duckdb
+          con = duckdb.connect()
+          con.execute("""
+            COPY (
+              SELECT
+                CAST(h.STATE_ID AS VARCHAR) || ':' || CAST(h.HAB_ID AS VARCHAR) AS SOURCE_RECORD_ID,
+                h.HAB_NAME,
+                m.STATE_NAME,
+                m.DISTRICT_NAME,
+                m.BLOCK_NAME
+              FROM read_parquet('/tmp/PMGSY_Habitations.parquet') h
+              LEFT JOIN read_csv_auto('/tmp/PMGSY_Masterdata.csv', header=true) m
+                ON h.STATE_ID = m.STATE_ID
+               AND h.DISTRICT_I = m.DISTRICT_ID
+               AND h.BLOCK_ID = m.BLOCK_ID
+            ) TO '/tmp/pmgsy_habitations.csv' (HEADER, DELIMITER ',', QUOTE '"', ESCAPE '"')
+          """)
+          print(con.execute("SELECT count(*) FROM read_csv_auto('/tmp/pmgsy_habitations.csv')").fetchone()[0])
+          PY
+
+      - name: Import to Neon staging table
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+        run: node scripts/import-india-habitations.mjs /tmp/pmgsy_habitations.csv
