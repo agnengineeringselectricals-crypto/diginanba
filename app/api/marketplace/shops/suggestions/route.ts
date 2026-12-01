@@ -143,6 +143,7 @@ const INDIAN_CITIES: Array<{ value: string; region: string }> = [
 
 
 export async function GET(request: Request) {
+  const requestStartedAt = performance.now();
   const url = new URL(request.url);
   const type = url.searchParams.get('type');
   const q = (url.searchParams.get('q') || '').trim().slice(0, 100);
@@ -191,12 +192,14 @@ export async function GET(request: Request) {
           delivery_status: office.delivery_status || null,
         };
       });
-      return NextResponse.json({
+      const response = NextResponse.json({
         suggestions,
         postal_code: q.length === 6 ? q : undefined,
         postal_code_prefix: q.length === 5 ? q : undefined,
         country_code: 'IN',
       });
+      response.headers.set('Server-Timing', `total;dur=${(performance.now() - requestStartedAt).toFixed(1)}`);
+      return response;
     } catch (postalError) {
       console.error('Neon India PIN-code lookup failed', postalError);
       return NextResponse.json({
@@ -382,6 +385,7 @@ export async function GET(request: Request) {
           district: null,
           region: item.region,
         }));
+      const databaseQueriesStartedAt = performance.now();
       const [shopLocationResult, geographicResult, tamilNaduTestResult, indiaLgdResult, postalNameRows] = await Promise.all([
         db.query(
           `WITH location_values AS (
@@ -768,6 +772,7 @@ export async function GET(request: Request) {
           : Promise.resolve({ rows: [] }),
         postalNamePromise,
       ]);
+      const databaseQueriesDuration = performance.now() - databaseQueriesStartedAt;
       // TN test data and national LGD data are fetched separately in parallel.
       const tamilNaduTestRows = tamilNaduTestResult.rows;
       const indiaLgdRows = indiaLgdResult.rows;
@@ -961,9 +966,14 @@ export async function GET(request: Request) {
         if (leftParentMatch !== rightParentMatch) return leftParentMatch - rightParentMatch;
         return String(a.value || '').localeCompare(String(b.value || ''), 'en-IN');
       });
-      return NextResponse.json({
+      const response = NextResponse.json({
         suggestions: rankedSuggestions.slice(0, 20),
       });
+      response.headers.set(
+        'Server-Timing',
+        `db;dur=${databaseQueriesDuration.toFixed(1)}, total;dur=${(performance.now() - requestStartedAt).toFixed(1)}`
+      );
+      return response;
     }
     return NextResponse.json({ error: 'Unknown suggestion type.' }, { status: 400 });
   } catch (error) {
