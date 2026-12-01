@@ -386,7 +386,7 @@ export async function GET(request: Request) {
           region: item.region,
         }));
       const databaseQueriesStartedAt = performance.now();
-      const [shopLocationResult, geographicResult, tamilNaduTestResult, indiaLgdResult, postalNameRows] = await Promise.all([
+      const [shopLocationResult, geographicResult, tamilNaduTestResult, indiaLgdResult, indiaHabitationResult, postalNameRows] = await Promise.all([
         db.query(
           `WITH location_values AS (
              SELECT city AS value, 'City / town' AS kind, city, district, region FROM marketplace_businesses WHERE business_type='shop' AND listing_status='published'
@@ -770,12 +770,42 @@ export async function GET(request: Request) {
               [fuzzySearchTerms, contextQuery, fuzzySearchTerms.map((term) => `${term}%`)]
             )
           : Promise.resolve({ rows: [] }),
+        countryCode === 'IN'
+          ? db.query(
+              `SELECT habitation_name AS value,
+                      'Habitation'::text AS kind,
+                      NULL::text AS city,
+                      subdistrict_name AS town,
+                      parent_village_name AS village,
+                      district_name AS district,
+                      state_name AS state,
+                      state_name AS region,
+                      'India'::text AS country,
+                      'IN'::text AS country_code,
+                      pincode AS postal_code,
+                      0 AS context_rank
+               FROM location_test.india_habitations
+               WHERE habitation_name_normalized = ANY($1::text[])
+                  OR habitation_name_normalized LIKE ANY($2::text[])
+                  OR habitation_name_normalized % ANY($1::text[])
+                  OR search_aliases && $1::text[]
+               ORDER BY CASE
+                          WHEN habitation_name_normalized = ANY($1::text[]) THEN 0
+                          WHEN habitation_name_normalized LIKE ANY($2::text[]) THEN 1
+                          ELSE 2
+                        END,
+                        habitation_name
+               LIMIT 30`,
+              [fuzzySearchTerms, fuzzySearchTerms.map((term) => `${term}%`)]
+            )
+          : Promise.resolve({ rows: [] }),
         postalNamePromise,
       ]);
       const databaseQueriesDuration = performance.now() - databaseQueriesStartedAt;
       // TN test data and national LGD data are fetched separately in parallel.
       const tamilNaduTestRows = tamilNaduTestResult.rows;
       const indiaLgdRows = indiaLgdResult.rows;
+      const indiaHabitationRows = indiaHabitationResult.rows;
 
       // Run bounded typo-tolerant matching for every location query once it
       // is long enough to be meaningful. This runs alongside prefix matching,
@@ -895,6 +925,7 @@ export async function GET(request: Request) {
       const orderedGeography = [
         ...postalNameRows,
         ...postalContextRows,
+        ...indiaHabitationRows,
         ...promotedCities,
         ...tamilNaduTestRows,
         ...indiaLgdRows,
