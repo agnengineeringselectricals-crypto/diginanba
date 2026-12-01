@@ -15,6 +15,10 @@ const normalize = (value) => String(value ?? "").normalize("NFD")
 let batch = [];
 let readRows = 0;
 let insertedStageRows = 0;
+let skippedMissingName = 0;
+let skippedMissingSourceId = 0;
+let stagedMissingState = 0;
+let stagedMissingDistrict = 0;
 
 try {
   await client.query("BEGIN");
@@ -23,8 +27,8 @@ try {
       source_record_id text NOT NULL,
       habitation_name text NOT NULL,
       habitation_name_normalized text NOT NULL,
-      state_name text NOT NULL,
-      district_name text NOT NULL,
+      state_name text,
+      district_name text,
       block_name text
     ) ON COMMIT DROP
   `);
@@ -36,9 +40,12 @@ try {
   for await (const row of parser) {
     readRows++;
     const name = String(row.HAB_NAME ?? "").trim();
-    const state = String(row.STATE_NAME ?? "").trim();
-    const district = String(row.DISTRICT_NAME ?? "").trim();
-    if (!name || !state || !district || !row.SOURCE_RECORD_ID) continue;
+    const state = String(row.STATE_NAME ?? "").trim() || null;
+    const district = String(row.DISTRICT_NAME ?? "").trim() || null;
+    if (!name) { skippedMissingName++; continue; }
+    if (!row.SOURCE_RECORD_ID) { skippedMissingSourceId++; continue; }
+    if (!state) stagedMissingState++;
+    if (!district) stagedMissingDistrict++;
     batch.push([
       String(row.SOURCE_RECORD_ID),
       name,
@@ -145,6 +152,10 @@ try {
   console.log(JSON.stringify({
     source_rows_read: readRows,
     rows_staged: insertedStageRows,
+    skipped_missing_name: skippedMissingName,
+    skipped_missing_source_id: skippedMissingSourceId,
+    staged_missing_state: stagedMissingState,
+    staged_missing_district: stagedMissingDistrict,
     rows_upserted: imported.rowCount,
     totals: summary.rows[0]
   }));
