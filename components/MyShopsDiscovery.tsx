@@ -77,8 +77,11 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
       setLocationLoading(true);
       setLocationSuggestionError('');
       setLocationSuggestionsOpen(true);
+      const requestStartedAt=performance.now();
+      let responseStatus=0;
       try{
         const response=await fetch('/api/marketplace/shops/suggestions?type=locations&country='+encodeURIComponent(countryCode)+'&q='+encodeURIComponent(term),{signal:controller.signal,cache:'no-store'});
+        responseStatus=response.status;
         if(!response.ok)throw new Error('Location suggestions are temporarily unavailable (HTTP '+response.status+').');
         const data=await response.json();
         if(!cancelled){
@@ -92,6 +95,14 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
         }
       }finally{
         if(!cancelled)setLocationLoading(false);
+        if(!(controller.signal.aborted)){
+          console.info('[DigiNanba timing] location autocomplete', {
+            queryLength:term.length,
+            country:countryCode,
+            durationMs:Math.round(performance.now()-requestStartedAt),
+            status:responseStatus||'network-error'
+          });
+        }
       }
     },250);
     return()=>{cancelled=true;clearTimeout(timer);controller.abort();};
@@ -112,13 +123,24 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
       if(city.trim())params.set('city',city.trim());
       if(selectedLocationContext)params.set('cityContext',selectedLocationContext);
       if(category)params.set('category',category);
+      const requestStartedAt=performance.now();
+      let responseStatus=0;
       try{
         const response=await fetch('/api/marketplace/shops?'+params.toString());
+        responseStatus=response.status;
         const data=await response.json();
         if(!response.ok)throw new Error(data.error||'Could not search shops.');
         if(!cancelled){setItems(data.items||[]);}
       }catch(e){if(!cancelled){setItems([]);setError(e instanceof Error?e.message:'Could not search shops.');}}
-      finally{if(!cancelled)setLoading(false);}
+      finally{
+        if(!cancelled)setLoading(false);
+        console.info('[DigiNanba timing] shop results search', {
+          queryLength:query.trim().length,
+          locationLength:city.trim().length,
+          durationMs:Math.round(performance.now()-requestStartedAt),
+          status:responseStatus||'network-error'
+        });
+      }
     },220);
     return()=>{cancelled=true;clearTimeout(timer);};
   },[query,city,category,selectedLocationContext]);
