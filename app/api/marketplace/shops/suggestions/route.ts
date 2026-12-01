@@ -264,56 +264,54 @@ export async function GET(request: Request) {
       // directory does not contain every postal locality (including
       // Prasanthigram), so postal offices must be a first-class source for
       // partial locality searches rather than relying on fuzzy village names.
-      let postalNameRows: Array<Record<string, unknown>> = [];
-      if (countryCode === 'IN' && !hasPostalContext && nameQuery.length >= 4 && /[a-z0-9]/i.test(nameQuery)) {
-        // India Post office names are stored in Latin script. Do not turn a
-        // native-script query into an empty target, which would match every row.
-        const target = nameQuery.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '');
-        try {
-          // Prefer the local postal-office cache so repeat searches do not
-          // wait on the external India Post service.
-          const cachedOffices = await db.query(
-            `SELECT office_name, office_type, district_name, state_name,
-                    pincode, delivery_status, NULL::text AS block_name
-             FROM location_test.india_postal_offices
-             WHERE office_name_normalized = $1
-                OR office_name_normalized LIKE $1 || '%'
-                OR office_name_normalized LIKE '%' || $1 || '%'
-                OR office_name_normalized % $1
-             ORDER BY CASE WHEN office_name_normalized = $1 THEN 0
-                           WHEN office_name_normalized LIKE $1 || '%' THEN 1
-                           WHEN office_name_normalized LIKE '%' || $1 || '%' THEN 2
-                           ELSE 3 END,
-                      GREATEST(similarity(office_name_normalized, $1),
-                               word_similarity($1, office_name_normalized)) DESC,
-                      office_name
-             LIMIT 30`,
-            [target]
-          );
-          const officeRows = cachedOffices.rows;
-          postalNameRows = officeRows.map((office: Record<string, unknown>) => {
-            const hierarchy = currentIndianPostalHierarchy(
-              office.office_name, office.pincode, office.district_name
-            );
-            return {
-            value: office.office_name || '',
-            kind: office.office_type ? `Post Office · ${office.office_type}` : 'Post Office',
-            city: hierarchy.city,
-            town: hierarchy.town,
-            village: null,
-            district: hierarchy.district,
-            state: office.state_name || null,
-            region: office.state_name || null,
-            country: 'India',
-            country_code: 'IN',
-            postal_code: office.pincode || null,
-            context_rank: 0,
-          };
-          });
-        } catch (postalNameError) {
-          console.warn('India Post office-name lookup skipped', postalNameError);
-        }
-      }
+      // Start the postal-office name lookup alongside the other independent
+      // directory queries below. Do not make every keystroke wait for this query
+      // to finish before nationwide location matching can begin.
+      const postalNamePromise: Promise<Array<Record<string, unknown>>> =
+        countryCode === 'IN' && !hasPostalContext && nameQuery.length >= 4 && /[a-z0-9]/i.test(nameQuery)
+          ? (() => {
+              const target = nameQuery.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '');
+              return db.query(
+                `SELECT office_name, office_type, district_name, state_name,
+                        pincode, delivery_status, NULL::text AS block_name
+                 FROM location_test.india_postal_offices
+                 WHERE office_name_normalized = $1
+                    OR office_name_normalized LIKE $1 || '%'
+                    OR office_name_normalized LIKE '%' || $1 || '%'
+                    OR office_name_normalized % $1
+                 ORDER BY CASE WHEN office_name_normalized = $1 THEN 0
+                               WHEN office_name_normalized LIKE $1 || '%' THEN 1
+                               WHEN office_name_normalized LIKE '%' || $1 || '%' THEN 2
+                               ELSE 3 END,
+                          GREATEST(similarity(office_name_normalized, $1),
+                                   word_similarity($1, office_name_normalized)) DESC,
+                          office_name
+                 LIMIT 30`,
+                [target]
+              ).then((cachedOffices) => cachedOffices.rows.map((office: Record<string, unknown>) => {
+                const hierarchy = currentIndianPostalHierarchy(
+                  office.office_name, office.pincode, office.district_name
+                );
+                return {
+                  value: office.office_name || '',
+                  kind: office.office_type ? `Post Office · ${office.office_type}` : 'Post Office',
+                  city: hierarchy.city,
+                  town: hierarchy.town,
+                  village: null,
+                  district: hierarchy.district,
+                  state: office.state_name || null,
+                  region: office.state_name || null,
+                  country: 'India',
+                  country_code: 'IN',
+                  postal_code: office.pincode || null,
+                  context_rank: 0,
+                };
+              })).catch((postalNameError) => {
+                console.warn('India Post office-name lookup skipped', postalNameError);
+                return [];
+              });
+            })()
+          : Promise.resolve([]);
 
       // Resolve locality + six-digit PIN from Neon, not a per-keystroke external API call.
       let postalContextRows: Array<Record<string, unknown>> = [];
@@ -384,7 +382,7 @@ export async function GET(request: Request) {
           district: null,
           region: item.region,
         }));
-      const [shopLocationResult, geographicResult, tamilNaduTestResult, indiaLgdResult] = await Promise.all([
+      const [shopLocationResult, geographicResult, tamilNaduTestResult, indiaLgdResult, postalNameRows] = await Promise.all([
         db.query(
           `WITH location_values AS (
              SELECT city AS value, 'City / town' AS kind, city, district, region FROM marketplace_businesses WHERE business_type='shop' AND listing_status='published'
@@ -768,6 +766,7 @@ export async function GET(request: Request) {
               [fuzzySearchTerms, contextQuery, fuzzySearchTerms.map((term) => `${term}%`)]
             )
           : Promise.resolve({ rows: [] }),
+        postalNamePromise,
       ]);
       // TN test data and national LGD data are fetched separately in parallel.
       const tamilNaduTestRows = tamilNaduTestResult.rows;
