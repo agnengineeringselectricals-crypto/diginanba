@@ -36,7 +36,7 @@ jobs:
           for row in con.execute("DESCRIBE SELECT * FROM read_parquet(?)", [p]).fetchall():
               print(json.dumps({"column": row[0], "type": row[1]}))
           print("=== PARQUET SAMPLE ===")
-          for row in con.execute("SELECT HAB_ID, STATE_ID, DISTRICT_I, BLOCK_ID, HAB_NAME, TOT_POPULA, ST_AsText(ST_PointOnSurface(geometry)) FROM read_parquet(?) LIMIT 8", [p]).fetchall():
+          for row in con.execute("SELECT HAB_ID, STATE_ID, DISTRICT_I, BLOCK_ID, HAB_NAME, TOT_POPULA FROM read_parquet(?) LIMIT 8", [p]).fetchall():
               print(json.dumps(row, default=str, ensure_ascii=False))
           print("=== PARQUET ROW COUNT ===")
           print(con.execute("SELECT count(*) FROM read_parquet(?)", [p]).fetchone()[0])
