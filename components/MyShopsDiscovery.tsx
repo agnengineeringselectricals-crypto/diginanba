@@ -33,12 +33,17 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
     let active=true;
     const localeRegion=navigator.language.match(/-([A-Z]{2})(?:-|$)/i)?.[1]?.toUpperCase();
     const timezone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+    // Browser language is not a reliable country signal (for example, an
+    // India-based user may keep en-US). When Vercel cannot provide the IP
+    // country header, infer the country from the device timezone before the
+    // browser locale so India location autocomplete still queries India data.
+    const zoneCountries:Record<string,string>={'Asia/Kolkata':'IN','Asia/Colombo':'LK','Asia/Dhaka':'BD','Asia/Kathmandu':'NP','Asia/Dubai':'AE','Asia/Singapore':'SG','Asia/Kuala_Lumpur':'MY','Asia/Riyadh':'SA','Asia/Qatar':'QA','Asia/Muscat':'OM','Europe/London':'GB','Australia/Sydney':'AU','Pacific/Auckland':'NZ'};
     const dialCodes:Record<string,string>={IN:'+91',US:'+1',CA:'+1',GB:'+44',AU:'+61',NZ:'+64',AE:'+971',SG:'+65',MY:'+60',LK:'+94',BD:'+880',NP:'+977',SA:'+966',QA:'+974',OM:'+968',ZA:'+27',DE:'+49',FR:'+33',JP:'+81',KR:'+82',CN:'+86',IE:'+353',IT:'+39',ES:'+34',NL:'+31',BE:'+32',CH:'+41',AT:'+43',SE:'+46',NO:'+47',DK:'+45',FI:'+358',BR:'+55',MX:'+52',ID:'+62',PH:'+63',TH:'+66',VN:'+84',PK:'+92',KW:'+965',BH:'+973',TR:'+90'};
     const zoneDialCodes:Record<string,string>={'Asia/Kolkata':'+91','Asia/Colombo':'+94','Asia/Dhaka':'+880','Asia/Kathmandu':'+977','Asia/Dubai':'+971','Asia/Singapore':'+65','Asia/Kuala_Lumpur':'+60','Asia/Riyadh':'+966','Asia/Qatar':'+974','Asia/Muscat':'+968','Europe/London':'+44','Australia/Sydney':'+61','Pacific/Auckland':'+64'};
     const fallback=zoneDialCodes[timezone]||(localeRegion?dialCodes[localeRegion]:undefined)||'+91';
     fetch('/api/marketplace/geo').then(r=>r.ok?r.json():null).then(data=>{
       if(!active)return;
-      const country=String(data?.countryCode||localeRegion||'IN').toUpperCase();
+      const country=String(data?.countryCode||zoneCountries[timezone]||localeRegion||'IN').toUpperCase();
       if(/^[A-Z]{2}$/.test(country))setCountryCode(country);
       setCountryDialCode(dialCodes[country]||fallback);
     }).catch(()=>{if(active)setCountryDialCode(fallback);});
