@@ -1,0 +1,45 @@
+name: Inspect India habitation source schema
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/inspect-india-habitations-source.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diginanba-india-habitation-source-inspection
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Download PMGSY habitation Parquet
+        run: |
+          curl --fail --location --retry 3 --retry-delay 5 \
+            "https://github.com/yashveeeeeeer/india-geodata/releases/download/admin/habitations/PMGSY_Habitations.parquet" \
+            --output /tmp/PMGSY_Habitations.parquet
+          sha256sum /tmp/PMGSY_Habitations.parquet
+          ls -lh /tmp/PMGSY_Habitations.parquet
+      - name: Inspect columns, sample records and geographic coverage
+        run: |
+          python -m pip install --disable-pip-version-check duckdb
+          python - <<'PY'
+          import duckdb, json
+          path = "/tmp/PMGSY_Habitations.parquet"
+          con = duckdb.connect()
+          schema = con.execute("DESCRIBE SELECT * FROM read_parquet(?)", [path]).fetchall()
+          print("=== PARQUET SCHEMA ===")
+          for row in schema:
+              print(json.dumps({"column": row[0], "type": row[1]}))
+          print("=== SAMPLE ROWS ===")
+          rows = con.execute("SELECT * FROM read_parquet(?) LIMIT 5", [path]).fetchdf()
+          print(rows.to_json(orient="records", force_ascii=False, indent=2))
+          print("=== ROW COUNT ===")
+          print(con.execute("SELECT count(*) FROM read_parquet(?)", [path]).fetchone()[0])
+          PY
