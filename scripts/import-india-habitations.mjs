@@ -108,7 +108,11 @@ try {
         ELSE ARRAY['PMGSY block: ' || s.block_name] END,
       now(),
       now()
-    FROM pmgsy_habitation_import s
+    FROM (
+      SELECT DISTINCT ON (source_record_id) *
+      FROM pmgsy_habitation_import
+      ORDER BY source_record_id, habitation_name, state_name, district_name
+    ) s
     LEFT JOIN states st
       ON st.state_key = regexp_replace(lower(s.state_name), '[^a-z0-9]+', '', 'g')
     LEFT JOIN districts d
