@@ -61,7 +61,30 @@ jobs:
                AND h.BLOCK_ID = m.BLOCK_ID
             ) TO '/tmp/pmgsy_habitations.csv' (HEADER, DELIMITER ',', QUOTE '"', ESCAPE '"')
           """)
-          print(con.execute("SELECT count(*) FROM read_csv_auto('/tmp/pmgsy_habitations.csv')").fetchone()[0])
+          source = con.execute("""
+            SELECT
+              count(*) AS joined_rows,
+              count(*) FILTER (WHERE HAB_NAME IS NULL OR trim(CAST(HAB_NAME AS VARCHAR)) = '') AS missing_habitation_name,
+              count(*) FILTER (WHERE STATE_NAME IS NULL OR trim(CAST(STATE_NAME AS VARCHAR)) = '') AS missing_state_name,
+              count(*) FILTER (WHERE DISTRICT_NAME IS NULL OR trim(CAST(DISTRICT_NAME AS VARCHAR)) = '') AS missing_district_name,
+              count(DISTINCT SOURCE_RECORD_ID) AS distinct_source_ids
+            FROM read_csv_auto('/tmp/pmgsy_habitations.csv')
+          """).fetchone()
+          duplicate_stats = con.execute("""
+            SELECT count(*) AS duplicated_keys,
+                   sum(record_count - 1) AS extra_join_rows
+            FROM (
+              SELECT SOURCE_RECORD_ID, count(*) AS record_count
+              FROM read_csv_auto('/tmp/pmgsy_habitations.csv')
+              GROUP BY SOURCE_RECORD_ID HAVING count(*) > 1
+            )
+          """).fetchone()
+          state_coverage = con.execute("""
+            SELECT list(DISTINCT STATE_NAME ORDER BY STATE_NAME)
+            FROM read_csv_auto('/tmp/pmgsy_habitations.csv')
+            WHERE STATE_NAME IS NOT NULL
+          """).fetchone()[0]
+          print({"source_quality": source, "duplicate_source_keys": duplicate_stats, "source_states": state_coverage})
           PY
 
       - name: Import to Neon staging table
