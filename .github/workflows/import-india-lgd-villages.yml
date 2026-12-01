@@ -1,6 +1,10 @@
 name: Import latest India LGD villages
 
 on:
+  push:
+    paths:
+      - ".github/workflows/import-india-lgd-villages.yml"
+      - "scripts/import-india-lgd-villages.mjs"
   workflow_dispatch:
   schedule:
     - cron: "20 3 * * *"
