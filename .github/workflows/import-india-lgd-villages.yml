@@ -1,0 +1,109 @@
+name: Import latest India LGD villages
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "20 3 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: india-lgd-villages-import
+  cancel-in-progress: false
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install importer dependencies
+        run: npm install --no-save pg csv-parse
+
+      - name: Resolve latest published LGD village snapshot
+        id: source
+        run: |
+          python - <<'PY'
+          import json
+          import urllib.request
+          from pathlib import Path
+
+          metadata_url = "https://github.com/ramSeraph/opendata/releases/download/lgd-parquet-latest/metadata.json"
+          with urllib.request.urlopen(metadata_url, timeout=60) as response:
+              metadata = json.load(response)
+
+          entry = metadata["datasets"]["villages"]
+          daily = entry["daily"]
+          file_info = daily["file"]
+          values = {
+              "observed_on": daily["observed_on"],
+              "url": file_info["url"],
+              "sha256": file_info["sha256"],
+              "rows": daily.get("rows", "")
+          }
+          if not values["observed_on"] or not values["url"] or not values["sha256"]:
+              raise SystemExit("LGD metadata is missing a required village snapshot field")
+          with open(Path(__import__("os").environ["GITHUB_OUTPUT"]), "a") as output:
+              for key, value in values.items():
+                  output.write(f"{key}={value}\n")
+          print(json.dumps(values))
+          PY
+
+      - name: Download and verify LGD Parquet
+        env:
+          SOURCE_URL: ${{ steps.source.outputs.url }}
+          SOURCE_SHA256: ${{ steps.source.outputs.sha256 }}
+        run: |
+          curl --fail --location --retry 3 --retry-delay 5 "$SOURCE_URL" --output /tmp/lgd_villages.parquet
+          echo "$SOURCE_SHA256  /tmp/lgd_villages.parquet" | sha256sum --check
+
+      - name: Convert LGD village snapshot to CSV
+        run: |
+          python -m pip install --disable-pip-version-check duckdb==2.0.0
+          python - <<'PY'
+          import duckdb
+          con = duckdb.connect()
+          columns = con.execute("DESCRIBE SELECT * FROM read_parquet('/tmp/lgd_villages.parquet')").fetchall()
+          print({"columns": [row[0] for row in columns]})
+          con.execute("""
+            COPY (
+              SELECT
+                CAST(village_code AS VARCHAR) AS village_code,
+                CAST(village_version AS INTEGER) AS village_version,
+                CAST(village_name AS VARCHAR) AS village_name,
+                CAST(village_name_local AS VARCHAR) AS village_name_local,
+                CAST(village_status AS VARCHAR) AS village_status,
+                CAST(village_category AS VARCHAR) AS village_category,
+                CAST(remark AS VARCHAR) AS remark,
+                CAST(state_code AS VARCHAR) AS state_code,
+                CAST(state_name AS VARCHAR) AS state_name,
+                CAST(district_code AS VARCHAR) AS district_code,
+                CAST(district_name AS VARCHAR) AS district_name,
+                CAST(subdistrict_code AS VARCHAR) AS subdistrict_code,
+                CAST(subdistrict_name AS VARCHAR) AS subdistrict_name,
+                CAST(village_census_2001_code AS VARCHAR) AS village_census_2001_code,
+                CAST(village_census_2011_code AS VARCHAR) AS village_census_2011_code
+              FROM read_parquet('/tmp/lgd_villages.parquet')
+            ) TO '/tmp/lgd_villages.csv'
+            (HEADER, DELIMITER ',', QUOTE '"', ESCAPE '"')
+          """)
+          print(con.execute("SELECT count(*) FROM read_parquet('/tmp/lgd_villages.parquet')").fetchone())
+          PY
+
+      - name: Import into Neon staging
+        env:
+          NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          SOURCE_DATE: ${{ steps.source.outputs.observed_on }}
+          SOURCE_SHA256: ${{ steps.source.outputs.sha256 }}
+          SOURCE_URL: ${{ steps.source.outputs.url }}
+        run: |
+          node scripts/import-india-lgd-villages.mjs /tmp/lgd_villages.csv "$SOURCE_DATE" "$SOURCE_SHA256" "$SOURCE_URL"
