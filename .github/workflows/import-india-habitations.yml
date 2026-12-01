@@ -1,4 +1,5 @@
 name: Import nationwide PMGSY habitations to staging
+# Imports only into location_test; does not modify live marketplace location tables.
 
 on:
   workflow_dispatch:
