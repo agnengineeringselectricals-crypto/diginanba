@@ -126,7 +126,6 @@ try {
       hierarchy_match_status = EXCLUDED.hierarchy_match_status,
       search_aliases = EXCLUDED.search_aliases,
       updated_at = now()
-    RETURNING hierarchy_match_status
   `);
 
   const summary = await client.query(`
