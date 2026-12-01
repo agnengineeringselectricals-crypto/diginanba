@@ -100,7 +100,7 @@ try {
       s.habitation_name_normalized,
       st.state_lgd_code,
       s.state_name,
-      d.district_lgd_code,
+      COALESCE(d.district_lgd_code, a.target_district_lgd_code),
       s.district_name,
       NULL,
       NULL,
@@ -109,7 +109,8 @@ try {
       NULL,
       'https://github.com/yashveeeeeeer/india-geodata/releases/download/admin/habitations/PMGSY_Habitations.parquet',
       'india-geodata admin/habitations snapshot; PMGSY_Habitations.parquet',
-      CASE WHEN st.state_lgd_code IS NOT NULL AND d.district_lgd_code IS NOT NULL
+      CASE WHEN st.state_lgd_code IS NOT NULL
+        AND COALESCE(d.district_lgd_code, a.target_district_lgd_code) IS NOT NULL
         THEN 'state_district_matched' ELSE 'unmatched' END,
       CASE WHEN s.block_name IS NULL THEN ARRAY[]::text[]
         ELSE ARRAY['PMGSY block: ' || s.block_name] END,
@@ -125,6 +126,9 @@ try {
     LEFT JOIN districts d
       ON d.state_lgd_code = st.state_lgd_code
      AND d.district_key = regexp_replace(lower(s.district_name), '[^a-z0-9]+', '', 'g')
+    LEFT JOIN location_test.india_habitation_district_aliases a
+      ON a.state_lgd_code = st.state_lgd_code
+     AND a.source_district_normalized = regexp_replace(lower(s.district_name), '[^a-z0-9]+', '', 'g')
     ON CONFLICT (source_name, source_record_id) DO UPDATE SET
       habitation_name = EXCLUDED.habitation_name,
       habitation_name_normalized = EXCLUDED.habitation_name_normalized,
