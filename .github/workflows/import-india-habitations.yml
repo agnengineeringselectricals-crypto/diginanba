@@ -49,7 +49,7 @@ jobs:
           con.execute("""
             COPY (
               SELECT
-                CAST(h.STATE_ID AS VARCHAR) || ':' || CAST(h.HAB_ID AS VARCHAR) AS SOURCE_RECORD_ID,
+                CAST(h.STATE_ID AS VARCHAR) || ':' || CAST(h.DISTRICT_I AS VARCHAR) || ':' || CAST(h.BLOCK_ID AS VARCHAR) || ':' || CAST(h.HAB_ID AS VARCHAR) AS SOURCE_RECORD_ID,
                 h.HAB_NAME,
                 m.STATE_NAME,
                 m.DISTRICT_NAME,
