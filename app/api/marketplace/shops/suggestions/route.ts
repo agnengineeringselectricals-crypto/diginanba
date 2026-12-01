@@ -930,6 +930,14 @@ export async function GET(request: Request) {
         const target = normalize(canonicalQuery);
         const score = (item: Record<string, unknown>) => {
           const value = normalize(item.value);
+          // India Post office names commonly append a delivery-office suffix
+          // (for example, "Yenumulapalli B.O"). Rank the locality stem as an
+          // exact/prefix match so a valid postal locality is not buried beneath
+          // unrelated fuzzy village candidates when it is absent from LGD.
+          const isPostalOffice = String(item.kind || '').toLocaleLowerCase('en-IN').includes('post office');
+          const postalStem = isPostalOffice ? value.replace(/\\s+(b o|s o|h o|m d g)$/, '') : value;
+          if (isPostalOffice && postalStem === target) return 0;
+          if (isPostalOffice && postalStem.startsWith(target)) return 0.5;
           if (value === target) return 0;
           if (value.startsWith(target)) return 1;
           // Bounded Levenshtein distance handles common one-character
