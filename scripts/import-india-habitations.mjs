@@ -134,11 +134,23 @@ try {
       habitation_name_normalized = EXCLUDED.habitation_name_normalized,
       state_lgd_code = EXCLUDED.state_lgd_code,
       state_name = EXCLUDED.state_name,
-      district_lgd_code = EXCLUDED.district_lgd_code,
-      district_name = EXCLUDED.district_name,
+      district_lgd_code = CASE
+        WHEN location_test.india_habitations.parent_village_lgd_code IS NOT NULL
+          THEN location_test.india_habitations.district_lgd_code
+        ELSE COALESCE(EXCLUDED.district_lgd_code, location_test.india_habitations.district_lgd_code)
+      END,
+      district_name = CASE
+        WHEN location_test.india_habitations.parent_village_lgd_code IS NOT NULL
+          THEN location_test.india_habitations.district_name
+        ELSE COALESCE(EXCLUDED.district_name, location_test.india_habitations.district_name)
+      END,
       source_url = EXCLUDED.source_url,
       source_release = EXCLUDED.source_release,
-      hierarchy_match_status = EXCLUDED.hierarchy_match_status,
+      hierarchy_match_status = CASE
+        WHEN location_test.india_habitations.parent_village_lgd_code IS NOT NULL
+          THEN location_test.india_habitations.hierarchy_match_status
+        ELSE EXCLUDED.hierarchy_match_status
+      END,
       search_aliases = EXCLUDED.search_aliases,
       updated_at = now()
   `);
