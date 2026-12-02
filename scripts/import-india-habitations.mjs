@@ -168,6 +168,8 @@ try {
       hierarchy_match_status = CASE
         WHEN location_test.india_habitations.parent_village_lgd_code IS NOT NULL
           THEN location_test.india_habitations.hierarchy_match_status
+        WHEN location_test.india_habitations.district_lgd_code IS NOT NULL
+          THEN location_test.india_habitations.hierarchy_match_status
         WHEN EXCLUDED.hierarchy_match_status = 'unmatched'
           AND location_test.india_habitations.hierarchy_match_status <> 'unmatched'
           THEN location_test.india_habitations.hierarchy_match_status
