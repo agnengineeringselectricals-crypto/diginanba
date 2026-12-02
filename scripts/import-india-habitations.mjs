@@ -67,7 +67,19 @@ try {
   }
 
   const imported = await client.query(`
-    WITH states AS (
+    WITH pmgsy_state_ids AS (
+      SELECT
+        split_part(source_record_id, ':', 1) AS pmgsy_state_id,
+        min(state_lgd_code) AS state_lgd_code,
+        min(state_name) AS state_name
+      FROM location_test.india_habitations
+      WHERE source_name = 'PMGSY GIS habitations'
+        AND state_lgd_code IS NOT NULL
+        AND state_name IS NOT NULL
+      GROUP BY split_part(source_record_id, ':', 1)
+      HAVING count(DISTINCT state_lgd_code) = 1
+    ),
+    states AS (
       SELECT DISTINCT ON (regexp_replace(lower(state_name_en), '[^a-z0-9]+', '', 'g'))
         regexp_replace(lower(state_name_en), '[^a-z0-9]+', '', 'g') AS state_key,
         state_lgd_code, state_name_en
@@ -98,8 +110,8 @@ try {
       s.source_record_id,
       s.habitation_name,
       s.habitation_name_normalized,
-      st.state_lgd_code,
-      s.state_name,
+      COALESCE(st.state_lgd_code, psm.state_lgd_code),
+      COALESCE(s.state_name, psm.state_name),
       COALESCE(d.district_lgd_code, a.target_district_lgd_code),
       s.district_name,
       NULL,
@@ -109,9 +121,14 @@ try {
       NULL,
       'https://github.com/yashveeeeeeer/india-geodata/releases/download/admin/habitations/PMGSY_Habitations.parquet',
       'india-geodata admin/habitations snapshot; PMGSY_Habitations.parquet',
-      CASE WHEN st.state_lgd_code IS NOT NULL
-        AND COALESCE(d.district_lgd_code, a.target_district_lgd_code) IS NOT NULL
-        THEN 'state_district_matched' ELSE 'unmatched' END,
+      CASE
+        WHEN COALESCE(st.state_lgd_code, psm.state_lgd_code) IS NOT NULL
+          AND COALESCE(d.district_lgd_code, a.target_district_lgd_code) IS NOT NULL
+          THEN 'state_district_matched'
+        WHEN COALESCE(st.state_lgd_code, psm.state_lgd_code) IS NOT NULL
+          THEN 'state_matched_district_unmatched'
+        ELSE 'unmatched'
+      END,
       CASE WHEN s.block_name IS NULL THEN ARRAY[]::text[]
         ELSE ARRAY['PMGSY block: ' || s.block_name] END,
       now(),
@@ -121,8 +138,10 @@ try {
       FROM pmgsy_habitation_import
       ORDER BY source_record_id, habitation_name, state_name, district_name
     ) s
+    LEFT JOIN pmgsy_state_ids psm
+      ON psm.pmgsy_state_id = split_part(s.source_record_id, ':', 1)
     LEFT JOIN states st
-      ON st.state_key = regexp_replace(lower(s.state_name), '[^a-z0-9]+', '', 'g')
+      ON st.state_key = regexp_replace(lower(COALESCE(s.state_name, psm.state_name)), '[^a-z0-9]+', '', 'g')
     LEFT JOIN districts d
       ON d.state_lgd_code = st.state_lgd_code
      AND d.district_key = regexp_replace(lower(s.district_name), '[^a-z0-9]+', '', 'g')
@@ -132,8 +151,8 @@ try {
     ON CONFLICT (source_name, source_record_id) DO UPDATE SET
       habitation_name = EXCLUDED.habitation_name,
       habitation_name_normalized = EXCLUDED.habitation_name_normalized,
-      state_lgd_code = EXCLUDED.state_lgd_code,
-      state_name = EXCLUDED.state_name,
+      state_lgd_code = COALESCE(EXCLUDED.state_lgd_code, location_test.india_habitations.state_lgd_code),
+      state_name = COALESCE(EXCLUDED.state_name, location_test.india_habitations.state_name),
       district_lgd_code = CASE
         WHEN location_test.india_habitations.parent_village_lgd_code IS NOT NULL
           THEN location_test.india_habitations.district_lgd_code
@@ -148,6 +167,9 @@ try {
       source_release = EXCLUDED.source_release,
       hierarchy_match_status = CASE
         WHEN location_test.india_habitations.parent_village_lgd_code IS NOT NULL
+          THEN location_test.india_habitations.hierarchy_match_status
+        WHEN EXCLUDED.hierarchy_match_status = 'unmatched'
+          AND location_test.india_habitations.hierarchy_match_status <> 'unmatched'
           THEN location_test.india_habitations.hierarchy_match_status
         ELSE EXCLUDED.hierarchy_match_status
       END,
