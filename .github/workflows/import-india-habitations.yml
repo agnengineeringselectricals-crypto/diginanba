@@ -37,8 +37,12 @@ jobs:
         run: |
           curl --fail --location --retry 3 --retry-delay 5 "https://github.com/yashveeeeeeer/india-geodata/releases/download/admin/habitations/PMGSY_Habitations.parquet" --output /tmp/PMGSY_Habitations.parquet
           curl --fail --location --retry 3 --retry-delay 5 "https://github.com/yashveeeeeeer/india-geodata/releases/download/admin/habitations/PMGSY_Masterdata.csv" --output /tmp/PMGSY_Masterdata.csv
+          curl --fail --location --retry 3 --retry-delay 5 "https://github.com/yashveeeeeeer/india-geodata/releases/download/admin/habitations/PMGSY_Masterdata.corrections.csv" --output /tmp/PMGSY_Masterdata.corrections.csv
           echo "35ea234b0038802e3fcea25fbc9a489fd21c192580722eac885d4d87558b549c  /tmp/PMGSY_Habitations.parquet" | sha256sum --check
           echo "8cf47572b2a76b75e2b04ec6c2346739c61276dbb34e24df7ee70c18f34e7f4e  /tmp/PMGSY_Masterdata.csv" | sha256sum --check
+          echo "254fa871d65a93ab888e9fdf7ee331c170249068fdd51f821cebb8b0c7c9f860  /tmp/PMGSY_Masterdata.corrections.csv" | sha256sum --check
+          echo "Verified upstream correction CSV (content below):"
+          cat /tmp/PMGSY_Masterdata.corrections.csv
 
       - name: Join official PMGSY master names and export CSV
         run: |
