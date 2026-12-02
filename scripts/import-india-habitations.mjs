@@ -143,10 +143,10 @@ try {
     LEFT JOIN states st
       ON st.state_key = regexp_replace(lower(COALESCE(s.state_name, psm.state_name)), '[^a-z0-9]+', '', 'g')
     LEFT JOIN districts d
-      ON d.state_lgd_code = st.state_lgd_code
+      ON d.state_lgd_code = COALESCE(st.state_lgd_code, psm.state_lgd_code)
      AND d.district_key = regexp_replace(lower(s.district_name), '[^a-z0-9]+', '', 'g')
     LEFT JOIN location_test.india_habitation_district_aliases a
-      ON a.state_lgd_code = st.state_lgd_code
+      ON a.state_lgd_code = COALESCE(st.state_lgd_code, psm.state_lgd_code)
      AND a.source_district_normalized = regexp_replace(lower(s.district_name), '[^a-z0-9]+', '', 'g')
     ON CONFLICT (source_name, source_record_id) DO UPDATE SET
       habitation_name = EXCLUDED.habitation_name,
