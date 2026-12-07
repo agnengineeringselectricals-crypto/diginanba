@@ -60,7 +60,7 @@ export async function GET(request: Request) {
                 COALESCE(MAX(business_category_label),MAX(business_category_code),'Other / not classified') AS category_label,
                 COUNT(DISTINCT id)::int AS registered_count
          FROM marketplace_businesses
-         WHERE location_id=$1 AND business_type='shop' AND listing_status='published'
+         WHERE location_id=$1 AND business_type='shop' AND listing_status='published' AND verification_status='verified'
          GROUP BY COALESCE(business_category_code,'uncategorized')
          ORDER BY registered_count DESC,category_label`,
         [locationId]
@@ -103,8 +103,9 @@ export async function GET(request: Request) {
     const servicePolicy = policyResult.rows.find((p: any) => p.participant_type === 'service_agent' &&
       p.category_code === 'general_service_agent' && p.benchmark_basis === 'households');
     const householdCount = household?.household_count == null ? null : Number(household.household_count);
+    const verifiedHouseholdCount = household && ['reviewed','verified'].includes(household.quality_status) ? householdCount : null;
     const unitsPerAgent = servicePolicy?.units_per_registration == null ? null : Number(servicePolicy.units_per_registration);
-    const serviceTarget = householdCount !== null && unitsPerAgent ? Math.ceil(householdCount / unitsPerAgent) : null;
+    const serviceTarget = verifiedHouseholdCount !== null && unitsPerAgent ? Math.ceil(verifiedHouseholdCount / unitsPerAgent) : null;
     const demandByCategory = new Map<string, number>();
     for (const row of demandResult.rows) {
       demandByCategory.set(row.category_code, (demandByCategory.get(row.category_code) || 0) + Number(row.event_count || 0));
