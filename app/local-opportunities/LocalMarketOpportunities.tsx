@@ -35,7 +35,7 @@ type Summary = {
 const panel: React.CSSProperties = {background:'#fff',border:'1px solid #e4e7ec',borderRadius:16,padding:18};
 const muted: React.CSSProperties = {color:'#667085'};
 const number = (value:number|null|undefined) => value == null ? '—' : new Intl.NumberFormat('en-IN').format(value);
-const titleCase = (value:string) => value.replace(/_/g,' ').replace(/\\b\\w/g, c => c.toUpperCase());
+const titleCase = (value:string) => value.replace(/_/g,' ').replace(/\b\w/g, c => c.toUpperCase());
 
 export default function LocalMarketOpportunities() {
   const [query,setQuery] = useState('');
