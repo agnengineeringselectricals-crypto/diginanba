@@ -5,7 +5,7 @@ export const runtime = 'nodejs';
 
 function cleanQuery(value: string) {
   return value.normalize('NFKC').toLocaleLowerCase('en-IN')
-    .replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim().replace(/\\s+/g, ' ').slice(0, 100);
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ').slice(0, 100);
 }
 
 export async function GET(request: Request) {
@@ -57,7 +57,7 @@ export async function GET(request: Request) {
       ),
       db.query(
         `SELECT COALESCE(business_category_code,'uncategorized') AS category_code,
-                COALESCE(MAX(business_category_label),business_category_code,'Other / not classified') AS category_label,
+                COALESCE(MAX(business_category_label),MAX(business_category_code),'Other / not classified') AS category_label,
                 COUNT(DISTINCT id)::int AS registered_count
          FROM marketplace_businesses
          WHERE location_id=$1 AND business_type='shop' AND listing_status='published'
