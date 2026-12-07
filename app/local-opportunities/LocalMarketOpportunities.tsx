@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type FormEvent } from 'react';
+import { useState, type CSSProperties, type FormEvent } from 'react';
 
 type LocationSuggestion = {
   location_id: string;
@@ -32,7 +32,7 @@ type Summary = {
   demandEvents: {category_code:string;event_type:string;event_count:number}[];
 };
 
-const panel: React.CSSProperties = {background:'#fff',border:'1px solid #e4e7ec',borderRadius:16,padding:18};
+const panel: CSSProperties = {background:'#fff',border:'1px solid #e4e7ec',borderRadius:16,padding:18};
 const muted: React.CSSProperties = {color:'#667085'};
 const number = (value:number|null|undefined) => value == null ? '—' : new Intl.NumberFormat('en-IN').format(value);
 const titleCase = (value:string) => value.replace(/_/g,' ').replace(/\b\w/g, c => c.toUpperCase());
