@@ -20,7 +20,7 @@ try {
     id BIGSERIAL PRIMARY KEY, circle_name TEXT, region_name TEXT, division_name TEXT,
     office_name TEXT NOT NULL, office_name_normalized TEXT NOT NULL,
     pincode TEXT NOT NULL CHECK (pincode ~ '^[0-9]{6}$'),
-    office_type TEXT, delivery_status TEXT, district_name TEXT NOT NULL, state_name TEXT NOT NULL,
+    office_type TEXT, district_name TEXT NOT NULL, state_name TEXT NOT NULL,
     latitude DOUBLE PRECISION, longitude DOUBLE PRECISION,
     source_name TEXT NOT NULL DEFAULT 'Department of Posts, Government of India',
     source_url TEXT NOT NULL DEFAULT 'https://data.gov.in/catalog/all-india-pincode-directory-through-webservice',
@@ -47,7 +47,7 @@ try {
     const number = (v) => v && v.toLowerCase() !== "na" && Number.isFinite(Number(v)) ? Number(v) : null;
     batch.push([
       get("CircleName","circlename"), get("RegionName","regionname"), get("DivisionName","divisionname"),
-      office, normalize(office), pin, get("OfficeType","officetype"), get("Delivery","delivery"),
+      office, normalize(office), pin, get("OfficeType","officetype"),
       district, state, number(get("Latitude","latitude")), number(get("Longitude","longitude")),
       "India Post All India Pincode Directory", "https://data.gov.in/catalog/all-india-pincode-directory-through-webservice",
       "source-snapshot-import"
@@ -69,17 +69,17 @@ try {
 async function insertBatch(client, rows) {
   const values = [];
   const tuples = rows.map((row, i) => {
-    const offset = i * 15;
+    const offset = i * 14;
     values.push(...row);
-    return `(${Array.from({length:15},(_,j)=>"$"+(offset+j+1)).join(",")})`;
+    return `(${Array.from({length:14},(_,j)=>"$"+(offset+j+1)).join(",")})`;
   });
   await client.query(`
     INSERT INTO location_test.india_postal_offices
-    (circle_name,region_name,division_name,office_name,office_name_normalized,pincode,office_type,delivery_status,district_name,state_name,latitude,longitude,source_name,source_url,source_release)
+    (circle_name,region_name,division_name,office_name,office_name_normalized,pincode,office_type,district_name,state_name,latitude,longitude,source_name,source_url,source_release)
     VALUES ${tuples.join(",")}
     ON CONFLICT (pincode,office_name,district_name,state_name) DO UPDATE SET
       circle_name=EXCLUDED.circle_name, region_name=EXCLUDED.region_name, division_name=EXCLUDED.division_name,
-      office_type=EXCLUDED.office_type, delivery_status=EXCLUDED.delivery_status,
+      office_type=EXCLUDED.office_type,
       latitude=EXCLUDED.latitude, longitude=EXCLUDED.longitude, source_release=EXCLUDED.source_release, imported_at=now()
   `, values);
 }
