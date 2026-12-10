@@ -156,7 +156,7 @@ export async function GET(request: Request) {
     try {
       const postalResult = await db.query(
         `SELECT office_name, office_type, district_name, state_name,
-                pincode, delivery_status, division_name
+                pincode, division_name
          FROM location_test.india_postal_offices
          WHERE pincode LIKE $1 || '%'
          ORDER BY CASE WHEN pincode = $1 THEN 0 ELSE 1 END,
@@ -189,7 +189,6 @@ export async function GET(request: Request) {
           country: 'India',
           country_code: 'IN',
           postal_code: office.pincode || q,
-          delivery_status: office.delivery_status || null,
         };
       });
       const response = NextResponse.json({
@@ -276,7 +275,7 @@ export async function GET(request: Request) {
               const target = nameQuery.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '');
               return db.query(
                 `SELECT office_name, office_type, district_name, state_name,
-                        pincode, delivery_status, NULL::text AS block_name
+                        pincode, NULL::text AS block_name
                  FROM location_test.india_postal_offices
                  WHERE office_name_normalized = $1
                     OR office_name_normalized LIKE $1 || '%'
@@ -322,7 +321,7 @@ export async function GET(request: Request) {
         try {
           const targetName = nameQuery.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '');
           const cachedPostalContext = await db.query(
-            `SELECT office_name, office_type, district_name, state_name, pincode, delivery_status
+            `SELECT office_name, office_type, district_name, state_name, pincode
              FROM location_test.india_postal_offices
              WHERE pincode = $1 AND ($2 = '' OR office_name_normalized = $2
                OR office_name_normalized LIKE $2 || '%' OR office_name_normalized LIKE '%' || $2 || '%')
@@ -340,7 +339,7 @@ export async function GET(request: Request) {
               district: hierarchy.district, state: office.state_name || null,
               region: office.state_name || null, country: 'India', country_code: 'IN',
               postal_code: office.pincode || postalContext,
-              delivery_status: office.delivery_status || null, context_rank: 0,
+              context_rank: 0,
             };
           });
         } catch (postalContextError) {
