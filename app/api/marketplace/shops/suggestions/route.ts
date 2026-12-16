@@ -419,7 +419,92 @@ export async function GET(request: Request) {
            LIMIT 12`,
           [q]
         ),
-        countryCode === 'IN' ? Promise.resolve({ rows: [] }) : db.query(
+        countryCode === 'IN'
+          ? db.query(
+              `WITH candidates AS (
+                 SELECT location_id, name, location_type, normalized_name,
+                        normalized_aliases, city, town, village, district,
+                        subdistrict, block, hamlet, habitation, ward, locality,
+                        neighbourhood, state, country, postal_code, latitude,
+                        longitude, country_code,
+                        CASE
+                          WHEN normalized_name = ANY($1::text[]) THEN 0
+                          WHEN normalized_name LIKE ANY($2::text[]) THEN 1
+                          WHEN normalized_aliases && $1::text[] THEN 2
+                          ELSE 3
+                        END AS match_rank,
+                        GREATEST(
+                          (SELECT MAX(GREATEST(similarity(normalized_name, term),
+                                               word_similarity(term, normalized_name)))
+                           FROM unnest($1::text[]) AS term),
+                          COALESCE((
+                            SELECT MAX(GREATEST(similarity(alias, term),
+                                                word_similarity(term, alias)))
+                            FROM unnest(normalized_aliases) AS alias
+                            CROSS JOIN unnest($1::text[]) AS term
+                          ), 0)
+                        ) AS match_score
+                 FROM marketplace_location_search
+                 WHERE country_code = 'IN'
+                   AND location_type NOT IN ('road','street')
+                   AND (
+                     normalized_name = ANY($1::text[])
+                     OR normalized_name LIKE ANY($2::text[])
+                     OR normalized_aliases && $1::text[]
+                     OR EXISTS (
+                       SELECT 1 FROM unnest($1::text[]) AS term
+                       WHERE normalized_name % term OR term <% normalized_name
+                     )
+                     OR EXISTS (
+                       SELECT 1 FROM unnest(normalized_aliases) AS alias
+                       WHERE alias % ANY($1::text[])
+                          OR EXISTS (SELECT 1 FROM unnest($1::text[]) AS term WHERE term <% alias)
+                     )
+                   )
+               )
+               SELECT location_id, name AS value, country_code,
+                      CASE location_type
+                        WHEN 'state' THEN 'State'
+                        WHEN 'district' THEN 'District'
+                        WHEN 'city' THEN 'City'
+                        WHEN 'town' THEN 'Town'
+                        WHEN 'subdistrict' THEN 'Taluk / subdistrict'
+                        WHEN 'block' THEN 'Block'
+                        WHEN 'village' THEN 'Village'
+                        WHEN 'hamlet' THEN 'Hamlet'
+                        WHEN 'habitation' THEN 'Habitation'
+                        WHEN 'ward' THEN 'Ward'
+                        WHEN 'locality' THEN 'Locality'
+                        WHEN 'neighbourhood' THEN 'Neighbourhood'
+                        WHEN 'suburb' THEN 'Suburb'
+                        WHEN 'post_office' THEN 'Post Office'
+                        WHEN 'postal_code' THEN 'PIN code'
+                        ELSE 'Place'
+                      END AS kind,
+                      city,
+                      COALESCE(town,subdistrict,block) AS town,
+                      village, district, subdistrict, block, hamlet, habitation,
+                      ward, locality, neighbourhood, state, state AS region,
+                      country, postal_code, latitude, longitude,
+                      CASE WHEN $3 <> '' AND lower(concat_ws(' ',city,town,subdistrict,block,
+                           village,district,state,country)) LIKE '%' || lower($3) || '%'
+                           THEN 0 ELSE 1 END AS context_rank
+               FROM candidates
+               WHERE match_rank < 3 OR match_score >= 0.48
+               ORDER BY context_rank, match_rank, match_score DESC,
+                        CASE location_type
+                          WHEN 'city' THEN 0 WHEN 'village' THEN 1
+                          WHEN 'habitation' THEN 2 WHEN 'hamlet' THEN 3
+                          WHEN 'locality' THEN 4 WHEN 'ward' THEN 5
+                          WHEN 'neighbourhood' THEN 6 WHEN 'suburb' THEN 7
+                          WHEN 'town' THEN 8 WHEN 'subdistrict' THEN 9
+                          WHEN 'post_office' THEN 10 WHEN 'district' THEN 11 ELSE 12
+                        END,
+                        name
+               LIMIT 80`,
+              [fuzzySearchTerms, fuzzySearchTerms.map((term) => `${term}%`), contextQuery]
+            )
+          : db.query(
           `WITH matched AS (
              SELECT location_id AS id, name, location_type, normalized_name,
                     normalized_aliases AS aliases, postal_code, latitude, longitude,
@@ -926,9 +1011,9 @@ export async function GET(request: Request) {
         ...postalContextRows,
         ...indiaHabitationRows,
         ...promotedCities,
+        ...geographyRows.filter((item) => !promotedGeographyRows.has(item)),
         ...tamilNaduTestRows,
         ...indiaLgdRows,
-        ...geographyRows.filter((item) => !promotedGeographyRows.has(item)),
       ];
       const result = { rows: [...orderedGeography, ...shopLocationResult.rows] };
       const merged = new Map<string, (typeof cityMatches)[number] | (typeof result.rows)[number]>();
