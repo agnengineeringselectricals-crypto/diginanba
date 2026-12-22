@@ -274,6 +274,35 @@ export async function GET(request: Request) {
       return NextResponse.json({ suggestions: result.rows });
     }
     if (type === 'locations') {
+      // Browser GPS is more precise than Vercel's IP-derived region. Resolve it
+      // before starting state-filtered directory queries so a mobile carrier's
+      // inaccurate IP region cannot exclude the visitor's actual state.
+      let visitorGeoDistrict = '';
+      let visitorGeoState = '';
+      if (countryCode === 'IN' && geoLatitude !== null && geoLongitude !== null) {
+        try {
+          const nearestOffice = await db.query(
+            `SELECT district_name, state_name
+             FROM location_test.india_postal_offices
+             WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+               AND latitude <> 0 AND longitude <> 0
+               AND latitude BETWEEN $1 - 0.75 AND $1 + 0.75
+               AND longitude BETWEEN $2 - 0.75 AND $2 + 0.75
+             ORDER BY POWER(latitude - $1, 2)
+                    + POWER((longitude - $2) * COS(RADIANS($1)), 2)
+             LIMIT 1`,
+            [geoLatitude, geoLongitude]
+          );
+          visitorGeoDistrict = String(nearestOffice.rows[0]?.district_name || '');
+          visitorGeoState = String(nearestOffice.rows[0]?.state_name || '');
+        } catch (geoLookupError) {
+          console.warn('GPS district lookup skipped', geoLookupError);
+        }
+      }
+      // Prefer GPS-resolved state for every directory query; use IP region only
+      // when precise browser coordinates are unavailable or cannot be resolved.
+      const effectiveGeoState = visitorGeoState || geoState;
+
       const normalized = q.toLocaleLowerCase('en-IN').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
       const commaParts = normalized.split(',').map((part) => part.trim()).filter(Boolean);
       // Accept both "area, town" and natural typing such as "area town".
@@ -330,7 +359,7 @@ export async function GET(request: Request) {
                                    word_similarity($1, office_name_normalized)) DESC,
                           office_name
                  LIMIT 30`,
-                [target, geoState, geoCity]
+                [target, effectiveGeoState, geoCity]
               ).then((cachedOffices) => cachedOffices.rows.map((office: Record<string, unknown>) => {
                 const hierarchy = currentIndianPostalHierarchy(
                   office.office_name, office.pincode, office.district_name
@@ -402,31 +431,6 @@ export async function GET(request: Request) {
         bangalore: 'bengaluru', bombay: 'mumbai', calcutta: 'kolkata',
       };
       const canonicalQuery = aliases[nameQuery] || nameQuery;
-      // Browser GPS is more precise than Vercel's IP-derived city. Resolve it
-      // against the nationwide India Post coordinates so records without their
-      // own coordinates can still be ranked in the visitor's actual district.
-      let visitorGeoDistrict = '';
-      let visitorGeoState = '';
-      if (countryCode === 'IN' && geoLatitude !== null && geoLongitude !== null) {
-        try {
-          const nearestOffice = await db.query(
-            `SELECT district_name, state_name
-             FROM location_test.india_postal_offices
-             WHERE latitude IS NOT NULL AND longitude IS NOT NULL
-               AND latitude <> 0 AND longitude <> 0
-               AND latitude BETWEEN $1 - 0.75 AND $1 + 0.75
-               AND longitude BETWEEN $2 - 0.75 AND $2 + 0.75
-             ORDER BY POWER(latitude - $1, 2)
-                    + POWER((longitude - $2) * COS(RADIANS($1)), 2)
-             LIMIT 1`,
-            [geoLatitude, geoLongitude]
-          );
-          visitorGeoDistrict = String(nearestOffice.rows[0]?.district_name || '');
-          visitorGeoState = String(nearestOffice.rows[0]?.state_name || '');
-        } catch (geoLookupError) {
-          console.warn('GPS district lookup skipped', geoLookupError);
-        }
-      }
       const compactQuery = canonicalQuery.replace(/[^a-z0-9]/g, '');
       // For Latin input, expand conservative romanisation variants. For
       // native-script input, search the same script directly (exact/prefix
@@ -912,7 +916,7 @@ export async function GET(request: Request) {
                   )
                ORDER BY geo_rank, context_rank, match_rank, value, district NULLS LAST
                LIMIT 120`,
-              [fuzzySearchTerms, contextQuery, fuzzySearchTerms.map((term) => `${term}%`), geoState]
+              [fuzzySearchTerms, contextQuery, fuzzySearchTerms.map((term) => `${term}%`), effectiveGeoState]
             )
           : Promise.resolve({ rows: [] }),
         countryCode === 'IN'
@@ -1145,7 +1149,7 @@ export async function GET(request: Request) {
         };
         const expectedCity = visitorGeoDistrict ? '' : normalize(geoAliases[geoCity.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '')] || geoCity);
         const expectedDistrict = normalize(visitorGeoDistrict);
-        const expectedState = normalize(visitorGeoState || geoState);
+        const expectedState = normalize(effectiveGeoState);
         const geoRank = (item: Record<string, unknown>) => {
           // Sources expose hierarchy under different field names: the LGD
           // search view uses district/state, while official village, postal,
