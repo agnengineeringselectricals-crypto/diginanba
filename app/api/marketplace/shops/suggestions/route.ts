@@ -168,8 +168,10 @@ export async function GET(request: Request) {
   const requestedRegion = (url.searchParams.get('region') || '').trim().toUpperCase().slice(0, 12);
   const regionCode = requestedRegion.split('-').pop() || requestedRegion;
   const geoCity = short(url.searchParams.get('geoCity'), 100) || '';
-  const geoLatitudeValue = Number(url.searchParams.get('geoLat'));
-  const geoLongitudeValue = Number(url.searchParams.get('geoLon'));
+  const rawGeoLatitude = url.searchParams.get('geoLat');
+  const rawGeoLongitude = url.searchParams.get('geoLon');
+  const geoLatitudeValue = rawGeoLatitude ? Number(rawGeoLatitude) : Number.NaN;
+  const geoLongitudeValue = rawGeoLongitude ? Number(rawGeoLongitude) : Number.NaN;
   const geoLatitude = Number.isFinite(geoLatitudeValue) && Math.abs(geoLatitudeValue) <= 90 ? geoLatitudeValue : null;
   const geoLongitude = Number.isFinite(geoLongitudeValue) && Math.abs(geoLongitudeValue) <= 180 ? geoLongitudeValue : null;
   const geoCityNormalized = geoCity.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '');
@@ -400,6 +402,31 @@ export async function GET(request: Request) {
         bangalore: 'bengaluru', bombay: 'mumbai', calcutta: 'kolkata',
       };
       const canonicalQuery = aliases[nameQuery] || nameQuery;
+      // Browser GPS is more precise than Vercel's IP-derived city. Resolve it
+      // against the nationwide India Post coordinates so records without their
+      // own coordinates can still be ranked in the visitor's actual district.
+      let visitorGeoDistrict = '';
+      let visitorGeoState = '';
+      if (countryCode === 'IN' && geoLatitude !== null && geoLongitude !== null) {
+        try {
+          const nearestOffice = await db.query(
+            `SELECT district_name, state_name
+             FROM location_test.india_postal_offices
+             WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+               AND latitude <> 0 AND longitude <> 0
+               AND latitude BETWEEN $1 - 0.75 AND $1 + 0.75
+               AND longitude BETWEEN $2 - 0.75 AND $2 + 0.75
+             ORDER BY POWER(latitude - $1, 2)
+                    + POWER((longitude - $2) * COS(RADIANS($1)), 2)
+             LIMIT 1`,
+            [geoLatitude, geoLongitude]
+          );
+          visitorGeoDistrict = String(nearestOffice.rows[0]?.district_name || '');
+          visitorGeoState = String(nearestOffice.rows[0]?.state_name || '');
+        } catch (geoLookupError) {
+          console.warn('GPS district lookup skipped', geoLookupError);
+        }
+      }
       const compactQuery = canonicalQuery.replace(/[^a-z0-9]/g, '');
       // For Latin input, expand conservative romanisation variants. For
       // native-script input, search the same script directly (exact/prefix
@@ -1116,23 +1143,25 @@ export async function GET(request: Request) {
           tiruchi: 'tiruchirappalli', tiruchirapalli: 'tiruchirappalli',
           tiruchirappally: 'tiruchirappalli',
         };
-        const expectedCity = normalize(geoAliases[geoCity.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '')] || geoCity);
-        const expectedState = normalize(geoState);
+        const expectedCity = visitorGeoDistrict ? '' : normalize(geoAliases[geoCity.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '')] || geoCity);
+        const expectedDistrict = normalize(visitorGeoDistrict);
+        const expectedState = normalize(visitorGeoState || geoState);
         const geoRank = (item: Record<string, unknown>) => {
           const itemState = normalize(item.state || item.region);
-          const itemPlaces = [item.city, item.town, item.village, item.district].map(normalize);
+          const itemDistrict = normalize(item.district);
+          const itemPlaces = [item.city, item.town, item.village].map(normalize);
+          if (expectedDistrict && itemDistrict === expectedDistrict) return 0;
           if (expectedCity && itemPlaces.includes(expectedCity)) return 0;
           if (expectedState && itemState === expectedState) return 1;
           return 2;
         };
         const leftScore = score(a as Record<string, unknown>);
         const rightScore = score(b as Record<string, unknown>);
-        // Keep exact name matches globally first. Among all non-exact
-        // candidates, prefer the visitor's city/district, then their state,
-        // before considering a slightly closer spelling elsewhere in India.
-        if (leftScore[0] === 0 || rightScore[0] === 0) {
-          if (leftScore[0] !== rightScore[0]) return leftScore[0] - rightScore[0];
-        }
+        // Geographic relevance comes first: exact same-named localities in
+        // other states must not outrank matches in the visitor's GPS district.
+        const leftGeo = geoRank(a as Record<string, unknown>);
+        const rightGeo = geoRank(b as Record<string, unknown>);
+        if (leftGeo !== rightGeo) return leftGeo - rightGeo;
         const distanceKm = (item: Record<string, unknown>) => {
           if (geoLatitude === null || geoLongitude === null) return Number.POSITIVE_INFINITY;
           const latitude = Number(item.latitude);
@@ -1149,9 +1178,6 @@ export async function GET(request: Request) {
         const rightDistance = distanceKm(b as Record<string, unknown>);
         if (Number.isFinite(leftDistance) && Number.isFinite(rightDistance)
             && Math.abs(leftDistance - rightDistance) > 2) return leftDistance - rightDistance;
-        const leftGeo = geoRank(a as Record<string, unknown>);
-        const rightGeo = geoRank(b as Record<string, unknown>);
-        if (leftGeo !== rightGeo) return leftGeo - rightGeo;
         if (leftScore[0] !== rightScore[0]) return leftScore[0] - rightScore[0];
         if (leftScore[1] !== rightScore[1]) return leftScore[1] - rightScore[1];
         const leftContext = Number((a as Record<string, unknown>).context_rank ?? 1);
