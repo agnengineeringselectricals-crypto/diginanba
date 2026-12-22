@@ -451,15 +451,7 @@ export async function GET(request: Request) {
                      normalized_name = ANY($1::text[])
                      OR normalized_name LIKE ANY($2::text[])
                      OR normalized_aliases && $1::text[]
-                     OR EXISTS (
-                       SELECT 1 FROM unnest($1::text[]) AS term
-                       WHERE normalized_name % term OR term <% normalized_name
-                     )
-                     OR EXISTS (
-                       SELECT 1 FROM unnest(normalized_aliases) AS alias
-                       WHERE alias % ANY($1::text[])
-                          OR EXISTS (SELECT 1 FROM unnest($1::text[]) AS term WHERE term <% alias)
-                     )
+                     OR normalized_name % ANY($1::text[])
                    )
                )
                SELECT location_id, name AS value, country_code,
