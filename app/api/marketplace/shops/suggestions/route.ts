@@ -1107,9 +1107,14 @@ export async function GET(request: Request) {
           const ratio = distance / Math.max(target.length, value.length, 1);
           return [ratio <= 0.35 ? 3 : 4, ratio];
         };
+        const geoAliases: Record<string, string> = {
+          trichy: 'tiruchirappalli', tiruchy: 'tiruchirappalli',
+          tiruchi: 'tiruchirappalli', tiruchirapalli: 'tiruchirappalli',
+          tiruchirappally: 'tiruchirappalli',
+        };
+        const expectedCity = normalize(geoAliases[geoCity.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '')] || geoCity);
+        const expectedState = normalize(geoState);
         const geoRank = (item: Record<string, unknown>) => {
-          const expectedState = normalize(geoState);
-          const expectedCity = normalize(geoCity);
           const itemState = normalize(item.state || item.region);
           const itemPlaces = [item.city, item.town, item.village, item.district].map(normalize);
           if (expectedCity && itemPlaces.includes(expectedCity)) return 0;
@@ -1118,10 +1123,16 @@ export async function GET(request: Request) {
         };
         const leftScore = score(a as Record<string, unknown>);
         const rightScore = score(b as Record<string, unknown>);
-        if (leftScore[0] !== rightScore[0]) return leftScore[0] - rightScore[0];
+        // Keep exact name matches globally first. Among all non-exact
+        // candidates, prefer the visitor's city/district, then their state,
+        // before considering a slightly closer spelling elsewhere in India.
+        if (leftScore[0] === 0 || rightScore[0] === 0) {
+          if (leftScore[0] !== rightScore[0]) return leftScore[0] - rightScore[0];
+        }
         const leftGeo = geoRank(a as Record<string, unknown>);
         const rightGeo = geoRank(b as Record<string, unknown>);
         if (leftGeo !== rightGeo) return leftGeo - rightGeo;
+        if (leftScore[0] !== rightScore[0]) return leftScore[0] - rightScore[0];
         if (leftScore[1] !== rightScore[1]) return leftScore[1] - rightScore[1];
         const leftContext = Number((a as Record<string, unknown>).context_rank ?? 1);
         const rightContext = Number((b as Record<string, unknown>).context_rank ?? 1);
