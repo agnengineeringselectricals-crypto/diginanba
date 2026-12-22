@@ -15,6 +15,10 @@ const INDIA_REGION_NAMES: Record<string, string> = {
   WB: 'West Bengal',
 };
 
+function short(value: string | null, max = 120) {
+  return (value ?? '').trim().slice(0, max) || null;
+}
+
 
 // Expand common English spellings of Tamil names into a small set of
 // phonetic variants. This is deliberately conservative: fuzzy candidates are
