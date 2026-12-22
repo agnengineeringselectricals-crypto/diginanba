@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 type Shop = { id:string; public_id:string|null; business_name:string; country_code:string; region_code:string|null; region?:string|null; city:string|null; locality:string|null; verification_status:string; average_rating:number|null; rating_count:number; listings?:{id:string;title:string;category:string;priceAmount:number|null;currency:string|null;priceUnit:string|null}[] };
 const categories=['Groceries & Daily Needs','Vegetables & Fruits','Medical Shops & Pharmacy','Food, Bakery & Sweets','Clothing & Footwear','Mobile & Electronics','Electrical & Hardware','Home & Kitchen','Building Materials','Vehicle Spares','Stationery & Books','Beauty & Personal Care','Agriculture & Garden','Pet Supplies'];
@@ -14,6 +14,8 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
   const [geoLatitude,setGeoLatitude]=useState<number|null>(null);
   const [geoLongitude,setGeoLongitude]=useState<number|null>(null);
   const [geoCoordinatesRequested,setGeoCoordinatesRequested]=useState(false);
+  // Prevent the slower IP-geolocation response from overwriting precise browser GPS.
+  const preciseBrowserGeoResolved = useRef(false);
   const [category,setCategory]=useState('');
   const [productSuggestions,setProductSuggestions]=useState<{title:string;category:string}[]>([]);
   const [shopSuggestions,setShopSuggestions]=useState<{business_name:string;public_id:string|null;city:string|null;district:string|null;region:string|null}[]>([]);
@@ -52,7 +54,7 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
       if(/^[A-Z]{2}$/.test(country))setCountryCode(country);
       if(typeof data?.regionCode==='string')setGeoRegionCode(data.regionCode);
       if(typeof data?.city==='string')setGeoCity(data.city);
-      if(Number.isFinite(Number(data?.latitude))&&Number.isFinite(Number(data?.longitude))){
+      if(!preciseBrowserGeoResolved.current&&Number.isFinite(Number(data?.latitude))&&Number.isFinite(Number(data?.longitude))){
         setGeoLatitude(Number(data.latitude));
         setGeoLongitude(Number(data.longitude));
       }
@@ -270,7 +272,7 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
           </div>:null}
         </div>
         <div style={{position:'relative'}}>
-          <input aria-label="City, town, village, street or local area" value={city} onFocus={()=>{if(!geoCoordinatesRequested){setGeoCoordinatesRequested(true);if(navigator.geolocation){navigator.geolocation.getCurrentPosition(position=>{setGeoLatitude(position.coords.latitude);setGeoLongitude(position.coords.longitude);},error=>{console.warn('[DigiNanba] Precise browser location unavailable; retrying is enabled.',error.code);setGeoCoordinatesRequested(false);},{maximumAge:60000,timeout:15000,enableHighAccuracy:true});}else{setGeoCoordinatesRequested(false);}}if(city.trim().length>=2)setLocationSuggestionsOpen(true);}} onChange={e=>{setSelectedLocation('');setSelectedLocationContext('');setCity(e.target.value);setLocationSuggestionsOpen(e.target.value.trim().length>=2);}} placeholder="City, village or area (e.g. Sai Nagar, Puttaparthi)" style={field}/>
+          <input aria-label="City, town, village, street or local area" value={city} onFocus={()=>{if(!geoCoordinatesRequested){setGeoCoordinatesRequested(true);if(navigator.geolocation){navigator.geolocation.getCurrentPosition(position=>{preciseBrowserGeoResolved.current=true;setGeoLatitude(position.coords.latitude);setGeoLongitude(position.coords.longitude);},error=>{console.warn('[DigiNanba] Precise browser location unavailable; retrying is enabled.',error.code);setGeoCoordinatesRequested(false);},{maximumAge:60000,timeout:15000,enableHighAccuracy:true});}else{setGeoCoordinatesRequested(false);}}if(city.trim().length>=2)setLocationSuggestionsOpen(true);}} onChange={e=>{setSelectedLocation('');setSelectedLocationContext('');setCity(e.target.value);setLocationSuggestionsOpen(e.target.value.trim().length>=2);}} placeholder="City, village or area (e.g. Sai Nagar, Puttaparthi)" style={field}/>
           {locationSuggestionsOpen&&(locationLoading||locationSuggestionError||locationSuggestions.length>0||city.trim().length>=2)?<div role="listbox" aria-label="Matching locations" style={suggestionPanel}>
             {locationLoading?<div role="status" style={{padding:'11px 13px',fontSize:12,color:'#667085'}}>Searching locations…</div>:null}
             {locationSuggestionError?<div role="alert" style={{padding:'11px 13px',fontSize:12,color:'#b42318'}}>{locationSuggestionError}</div>:null}
