@@ -11,6 +11,9 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
   const [countryCode,setCountryCode]=useState('IN');
   const [geoRegionCode,setGeoRegionCode]=useState('');
   const [geoCity,setGeoCity]=useState('');
+  const [geoLatitude,setGeoLatitude]=useState<number|null>(null);
+  const [geoLongitude,setGeoLongitude]=useState<number|null>(null);
+  const [geoCoordinatesRequested,setGeoCoordinatesRequested]=useState(false);
   const [category,setCategory]=useState('');
   const [productSuggestions,setProductSuggestions]=useState<{title:string;category:string}[]>([]);
   const [shopSuggestions,setShopSuggestions]=useState<{business_name:string;public_id:string|null;city:string|null;district:string|null;region:string|null}[]>([]);
@@ -49,6 +52,10 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
       if(/^[A-Z]{2}$/.test(country))setCountryCode(country);
       if(typeof data?.regionCode==='string')setGeoRegionCode(data.regionCode);
       if(typeof data?.city==='string')setGeoCity(data.city);
+      if(Number.isFinite(Number(data?.latitude))&&Number.isFinite(Number(data?.longitude))){
+        setGeoLatitude(Number(data.latitude));
+        setGeoLongitude(Number(data.longitude));
+      }
       setCountryDialCode(dialCodes[country]||fallback);
     }).catch(()=>{if(active)setCountryDialCode(fallback);});
     return()=>{active=false;};
@@ -89,7 +96,8 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
       const requestStartedAt=performance.now();
       let responseStatus=0;
       try{
-        const response=await fetch('/api/marketplace/shops/suggestions?type=locations&country='+encodeURIComponent(countryCode)+'&region='+encodeURIComponent(geoRegionCode)+'&geoCity='+encodeURIComponent(geoCity)+'&q='+encodeURIComponent(term),{signal:controller.signal,cache:'no-store'});
+        const geoParams='&geoLat='+encodeURIComponent(geoLatitude??'')+'&geoLon='+encodeURIComponent(geoLongitude??'');
+        const response=await fetch('/api/marketplace/shops/suggestions?type=locations&country='+encodeURIComponent(countryCode)+'&region='+encodeURIComponent(geoRegionCode)+'&geoCity='+encodeURIComponent(geoCity)+geoParams+'&q='+encodeURIComponent(term),{signal:controller.signal,cache:'no-store'});
         responseStatus=response.status;
         if(!response.ok)throw new Error('Location suggestions are temporarily unavailable (HTTP '+response.status+').');
         const data=await response.json();
@@ -115,7 +123,7 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
       }
     },250);
     return()=>{cancelled=true;clearTimeout(timer);controller.abort();};
-  },[city,selectedLocation,countryCode,geoRegionCode,geoCity]);
+  },[city,selectedLocation,countryCode,geoRegionCode,geoCity,geoLatitude,geoLongitude]);
 
   useEffect(()=>{
     let cancelled=false;
@@ -262,7 +270,7 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
           </div>:null}
         </div>
         <div style={{position:'relative'}}>
-          <input aria-label="City, town, village, street or local area" value={city} onFocus={()=>{if(city.trim().length>=2)setLocationSuggestionsOpen(true);}} onChange={e=>{setSelectedLocation('');setSelectedLocationContext('');setCity(e.target.value);setLocationSuggestionsOpen(e.target.value.trim().length>=2);}} placeholder="City, village or area (e.g. Sai Nagar, Puttaparthi)" style={field}/>
+          <input aria-label="City, town, village, street or local area" onFocus={()=>{if(!geoCoordinatesRequested){setGeoCoordinatesRequested(true);if(navigator.geolocation){navigator.geolocation.getCurrentPosition(position=>{setGeoLatitude(position.coords.latitude);setGeoLongitude(position.coords.longitude);},{maximumAge:300000,timeout:5000,enableHighAccuracy:false});}}} value={city} onFocus={()=>{if(city.trim().length>=2)setLocationSuggestionsOpen(true);}} onChange={e=>{setSelectedLocation('');setSelectedLocationContext('');setCity(e.target.value);setLocationSuggestionsOpen(e.target.value.trim().length>=2);}} placeholder="City, village or area (e.g. Sai Nagar, Puttaparthi)" style={field}/>
           {locationSuggestionsOpen&&(locationLoading||locationSuggestionError||locationSuggestions.length>0||city.trim().length>=2)?<div role="listbox" aria-label="Matching locations" style={suggestionPanel}>
             {locationLoading?<div role="status" style={{padding:'11px 13px',fontSize:12,color:'#667085'}}>Searching locations…</div>:null}
             {locationSuggestionError?<div role="alert" style={{padding:'11px 13px',fontSize:12,color:'#b42318'}}>{locationSuggestionError}</div>:null}
