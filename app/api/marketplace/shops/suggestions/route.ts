@@ -3,6 +3,18 @@ import { db } from '@/lib/db';
 
 export const runtime = 'nodejs';
 
+const INDIA_REGION_NAMES: Record<string, string> = {
+  AN: 'Andaman and Nicobar Islands', AP: 'Andhra Pradesh', AR: 'Arunachal Pradesh',
+  AS: 'Assam', BR: 'Bihar', CH: 'Chandigarh', CG: 'Chhattisgarh', DN: 'Dadra and Nagar Haveli and Daman and Diu',
+  DL: 'Delhi', GA: 'Goa', GJ: 'Gujarat', HR: 'Haryana', HP: 'Himachal Pradesh',
+  JK: 'Jammu and Kashmir', JH: 'Jharkhand', KA: 'Karnataka', KL: 'Kerala',
+  LA: 'Ladakh', LD: 'Lakshadweep', MP: 'Madhya Pradesh', MH: 'Maharashtra',
+  MN: 'Manipur', ML: 'Meghalaya', MZ: 'Mizoram', NL: 'Nagaland', OD: 'Odisha',
+  PY: 'Puducherry', PB: 'Punjab', RJ: 'Rajasthan', SK: 'Sikkim', TN: 'Tamil Nadu',
+  TS: 'Telangana', TR: 'Tripura', UP: 'Uttar Pradesh', UK: 'Uttarakhand',
+  WB: 'West Bengal',
+};
+
 
 // Expand common English spellings of Tamil names into a small set of
 // phonetic variants. This is deliberately conservative: fuzzy candidates are
@@ -149,6 +161,12 @@ export async function GET(request: Request) {
   const q = (url.searchParams.get('q') || '').trim().slice(0, 100);
   const requestedCountry = (url.searchParams.get('country') || 'IN').trim().toUpperCase();
   const countryCode = /^[A-Z]{2}$/.test(requestedCountry) ? requestedCountry : 'IN';
+  const requestedRegion = (url.searchParams.get('region') || '').trim().toUpperCase().slice(0, 12);
+  const regionCode = requestedRegion.split('-').pop() || requestedRegion;
+  const geoState = countryCode === 'IN'
+    ? (INDIA_REGION_NAMES[regionCode] || requestedRegion)
+    : requestedRegion;
+  const geoCity = short(url.searchParams.get('geoCity'), 100) || '';
   // Use the nationwide Neon postal-office cache for both five-digit prefixes
   // and exact six-digit PIN searches. This avoids ten external API requests for
   // a five-digit prefix and returns every office mapped to the entered PIN.
@@ -777,6 +795,7 @@ export async function GET(request: Request) {
                        OR v.search_name_local_normalized LIKE ANY($3::text[]) THEN 1
                      ELSE 2
                    END AS match_rank,
+                   CASE WHEN $4 <> '' AND lower(v.state_name) = lower($4) THEN 0 ELSE 1 END AS geo_rank,
                    CASE WHEN $2 = '' THEN 0
                         WHEN lower(concat_ws(' ', v.subdistrict_name, v.district_name, v.state_name)) LIKE '%' || lower($2) || '%' THEN 0
                         ELSE 1 END AS context_rank
@@ -800,6 +819,7 @@ export async function GET(request: Request) {
                    CASE WHEN lower(regexp_replace(v.subdistrict_name,'[^a-zA-Z0-9]+',' ','g')) = ANY($1::text[]) THEN 0
                         WHEN lower(regexp_replace(v.subdistrict_name,'[^a-zA-Z0-9]+',' ','g')) LIKE ANY($3::text[]) THEN 1
                         ELSE 2 END AS match_rank,
+                   CASE WHEN $4 <> '' AND lower(v.state_name) = lower($4) THEN 0 ELSE 1 END AS geo_rank,
                    CASE WHEN $2 = '' OR lower(concat_ws(' ',v.subdistrict_name,v.district_name,v.state_name)) LIKE '%' || lower($2) || '%' THEN 0 ELSE 1 END AS context_rank
                  FROM location_test.india_location_directory v
                  WHERE v.country_code = 'IN'
@@ -822,6 +842,7 @@ export async function GET(request: Request) {
                    CASE WHEN lower(regexp_replace(v.district_name,'[^a-zA-Z0-9]+',' ','g')) = ANY($1::text[]) THEN 0
                         WHEN lower(regexp_replace(v.district_name,'[^a-zA-Z0-9]+',' ','g')) LIKE ANY($3::text[]) THEN 1
                         ELSE 2 END AS match_rank,
+                   CASE WHEN $4 <> '' AND lower(v.state_name) = lower($4) THEN 0 ELSE 1 END AS geo_rank,
                    CASE WHEN $2 = '' OR lower(concat_ws(' ',v.district_name,v.state_name)) LIKE '%' || lower($2) || '%' THEN 0 ELSE 1 END AS context_rank
                  FROM location_test.india_location_directory v
                  WHERE v.country_code = 'IN'
@@ -829,7 +850,7 @@ export async function GET(request: Request) {
                      OR lower(regexp_replace(v.district_name,'[^a-zA-Z0-9]+',' ','g')) LIKE ANY($3::text[]))
                )
                SELECT value, kind, city, town, village, district, state, region,
-                      country, country_code, postal_code, context_rank
+                      country, country_code, postal_code, geo_rank, context_rank
                FROM (
                  SELECT * FROM village_matches
                  UNION ALL SELECT * FROM subdistrict_matches
@@ -841,9 +862,9 @@ export async function GET(request: Request) {
                     WHERE similarity(lower(value), term) >= 0.55
                        OR word_similarity(term, lower(value)) >= 0.70
                   )
-               ORDER BY context_rank, match_rank, value, district NULLS LAST
+               ORDER BY geo_rank, context_rank, match_rank, value, district NULLS LAST
                LIMIT 40`,
-              [fuzzySearchTerms, contextQuery, fuzzySearchTerms.map((term) => `${term}%`)]
+              [fuzzySearchTerms, contextQuery, fuzzySearchTerms.map((term) => `${term}%`), geoState]
             )
           : Promise.resolve({ rows: [] }),
         countryCode === 'IN'
@@ -1031,24 +1052,26 @@ export async function GET(request: Request) {
         const normalize = (value: unknown) => String(value || '')
           .toLocaleLowerCase('en-IN')
           .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '')
-          .replace(/[^\p{L}\p{N}]+/gu, ' ')
+          .replace(/[\\u0300-\\u036f]/g, '')
+          .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
           .trim();
         const target = normalize(canonicalQuery);
+        const compactTarget = target.replace(/[^\\p{L}\\p{N}]+/gu, '');
         const score = (item: Record<string, unknown>) => {
           const value = normalize(item.value);
-          // India Post office names commonly append a delivery-office suffix
-          // (for example, "Yenumulapalli B.O"). Rank the locality stem as an
-          // exact/prefix match so a valid postal locality is not buried beneath
-          // unrelated fuzzy village candidates when it is absent from LGD.
           const isPostalOffice = String(item.kind || '').toLocaleLowerCase('en-IN').includes('post office');
           const postalStem = isPostalOffice ? value.replace(/\\s+(b o|s o|h o|m d g)$/, '') : value;
-          if (isPostalOffice && postalStem === target) return 0;
-          if (isPostalOffice && postalStem.startsWith(target)) return 0.5;
-          if (value === target) return 0;
-          if (value.startsWith(target)) return 1;
-          // Bounded Levenshtein distance handles common one-character
-          // omissions/insertions such as "goranta" -> "gorantla".
+          if (isPostalOffice && postalStem === target) return [0, 0];
+          if (isPostalOffice && postalStem.startsWith(target)) return [1, 0];
+          if (value === target) return [0, 0];
+          if (value.startsWith(target)) return [1, 0];
+
+          // Treat a spaced partial query as a continuous prefix too:
+          // "mela kal" should match "Melakalkandar Kottai" before
+          // unrelated fuzzy names such as "Melaka".
+          const compactValue = value.replace(/[^\\p{L}\\p{N}]+/gu, '');
+          if (compactTarget.length >= 5 && compactValue.startsWith(compactTarget)) return [1.5, 0];
+
           const previous = Array.from({ length: value.length + 1 }, (_, i) => i);
           for (let i = 1; i <= target.length; i++) {
             let diagonal = previous[0];
@@ -1065,14 +1088,24 @@ export async function GET(request: Request) {
           }
           const distance = previous[value.length];
           const ratio = distance / Math.max(target.length, value.length, 1);
-          return ratio <= 0.35 ? 2 + ratio : 3 + ratio;
+          return [ratio <= 0.35 ? 3 : 4, ratio];
         };
-        // Relevance must outrank optional parent-context hints. A fuzzy
-        // result with a matching trailing token must never hide an exact
-        // locality match (for example, Bair Majra or Attawa).
-        const left = score(a as Record<string, unknown>);
-        const right = score(b as Record<string, unknown>);
-        if (left !== right) return left - right;
+        const geoRank = (item: Record<string, unknown>) => {
+          const expectedState = normalize(geoState);
+          const expectedCity = normalize(geoCity);
+          const itemState = normalize(item.state || item.region);
+          const itemPlaces = [item.city, item.town, item.village, item.district].map(normalize);
+          if (expectedCity && itemPlaces.includes(expectedCity)) return 0;
+          if (expectedState && itemState === expectedState) return 1;
+          return 2;
+        };
+        const leftScore = score(a as Record<string, unknown>);
+        const rightScore = score(b as Record<string, unknown>);
+        if (leftScore[0] !== rightScore[0]) return leftScore[0] - rightScore[0];
+        const leftGeo = geoRank(a as Record<string, unknown>);
+        const rightGeo = geoRank(b as Record<string, unknown>);
+        if (leftGeo !== rightGeo) return leftGeo - rightGeo;
+        if (leftScore[1] !== rightScore[1]) return leftScore[1] - rightScore[1];
         const leftContext = Number((a as Record<string, unknown>).context_rank ?? 1);
         const rightContext = Number((b as Record<string, unknown>).context_rank ?? 1);
         if (leftContext !== rightContext) return leftContext - rightContext;
