@@ -884,7 +884,7 @@ export async function GET(request: Request) {
                        OR word_similarity(term, lower(value)) >= 0.70
                   )
                ORDER BY geo_rank, context_rank, match_rank, value, district NULLS LAST
-               ORDER BY geo_rank, context_rank, match_rank, value, district NULLS LAST\n               LIMIT 120`,
+               LIMIT 120`,
               [fuzzySearchTerms, contextQuery, fuzzySearchTerms.map((term) => `${term}%`), geoState]
             )
           : Promise.resolve({ rows: [] }),
@@ -1147,11 +1147,11 @@ export async function GET(request: Request) {
         };
         const leftDistance = distanceKm(a as Record<string, unknown>);
         const rightDistance = distanceKm(b as Record<string, unknown>);
+        if (Number.isFinite(leftDistance) && Number.isFinite(rightDistance)
+            && Math.abs(leftDistance - rightDistance) > 2) return leftDistance - rightDistance;
         const leftGeo = geoRank(a as Record<string, unknown>);
         const rightGeo = geoRank(b as Record<string, unknown>);
         if (leftGeo !== rightGeo) return leftGeo - rightGeo;
-        if (Number.isFinite(leftDistance) && Number.isFinite(rightDistance)
-            && Math.abs(leftDistance - rightDistance) > 2) return leftDistance - rightDistance;
         if (leftScore[0] !== rightScore[0]) return leftScore[0] - rightScore[0];
         if (leftScore[1] !== rightScore[1]) return leftScore[1] - rightScore[1];
         const leftContext = Number((a as Record<string, unknown>).context_rank ?? 1);
