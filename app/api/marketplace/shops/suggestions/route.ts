@@ -167,10 +167,16 @@ export async function GET(request: Request) {
   const countryCode = /^[A-Z]{2}$/.test(requestedCountry) ? requestedCountry : 'IN';
   const requestedRegion = (url.searchParams.get('region') || '').trim().toUpperCase().slice(0, 12);
   const regionCode = requestedRegion.split('-').pop() || requestedRegion;
-  const geoState = countryCode === 'IN'
-    ? (INDIA_REGION_NAMES[regionCode] || requestedRegion)
-    : requestedRegion;
   const geoCity = short(url.searchParams.get('geoCity'), 100) || '';
+  const geoCityNormalized = geoCity.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '');
+  const cityRegion = countryCode === 'IN'
+    ? INDIAN_CITIES.find((item) =>
+        item.value.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '') === geoCityNormalized
+      )?.region || ''
+    : '';
+  const geoState = countryCode === 'IN'
+    ? (INDIA_REGION_NAMES[regionCode] || requestedRegion || cityRegion)
+    : requestedRegion;
   // Use the nationwide Neon postal-office cache for both five-digit prefixes
   // and exact six-digit PIN searches. This avoids ten external API requests for
   // a five-digit prefix and returns every office mapped to the entered PIN.
@@ -299,11 +305,18 @@ export async function GET(request: Request) {
                 `SELECT office_name, office_type, district_name, state_name,
                         pincode, NULL::text AS block_name
                  FROM location_test.india_postal_offices
-                 WHERE office_name_normalized = $1
-                    OR office_name_normalized LIKE $1 || '%'
-                    OR office_name_normalized LIKE '%' || $1 || '%'
-                    OR office_name_normalized % $1
-                 ORDER BY CASE WHEN office_name_normalized = $1 THEN 0
+                 WHERE ($2 = '' OR lower(state_name) = lower($2))
+                   AND (
+                     office_name_normalized = $1
+                     OR office_name_normalized LIKE $1 || '%'
+                     OR office_name_normalized LIKE '%' || $1 || '%'
+                     OR office_name_normalized % $1
+                   )
+                 ORDER BY CASE
+                            WHEN $3 <> '' AND lower(district_name) LIKE '%' || lower($3) || '%' THEN 0
+                            ELSE 1
+                          END,
+                          CASE WHEN office_name_normalized = $1 THEN 0
                                WHEN office_name_normalized LIKE $1 || '%' THEN 1
                                WHEN office_name_normalized LIKE '%' || $1 || '%' THEN 2
                                ELSE 3 END,
@@ -311,7 +324,7 @@ export async function GET(request: Request) {
                                    word_similarity($1, office_name_normalized)) DESC,
                           office_name
                  LIMIT 30`,
-                [target]
+                [target, geoState, geoCity]
               ).then((cachedOffices) => cachedOffices.rows.map((office: Record<string, unknown>) => {
                 const hierarchy = currentIndianPostalHierarchy(
                   office.office_name, office.pincode, office.district_name
