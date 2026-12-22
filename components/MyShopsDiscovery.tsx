@@ -9,6 +9,8 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
   const [query,setQuery]=useState(initialQuery);
   const [city,setCity]=useState(initialCity);
   const [countryCode,setCountryCode]=useState('IN');
+  const [geoRegionCode,setGeoRegionCode]=useState('');
+  const [geoCity,setGeoCity]=useState('');
   const [category,setCategory]=useState('');
   const [productSuggestions,setProductSuggestions]=useState<{title:string;category:string}[]>([]);
   const [shopSuggestions,setShopSuggestions]=useState<{business_name:string;public_id:string|null;city:string|null;district:string|null;region:string|null}[]>([]);
@@ -45,6 +47,8 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
       if(!active)return;
       const country=String(data?.countryCode||zoneCountries[timezone]||localeRegion||'IN').toUpperCase();
       if(/^[A-Z]{2}$/.test(country))setCountryCode(country);
+      if(typeof data?.regionCode==='string')setGeoRegionCode(data.regionCode);
+      if(typeof data?.city==='string')setGeoCity(data.city);
       setCountryDialCode(dialCodes[country]||fallback);
     }).catch(()=>{if(active)setCountryDialCode(fallback);});
     return()=>{active=false;};
@@ -85,7 +89,7 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
       const requestStartedAt=performance.now();
       let responseStatus=0;
       try{
-        const response=await fetch('/api/marketplace/shops/suggestions?type=locations&country='+encodeURIComponent(countryCode)+'&q='+encodeURIComponent(term),{signal:controller.signal,cache:'no-store'});
+        const response=await fetch('/api/marketplace/shops/suggestions?type=locations&country='+encodeURIComponent(countryCode)+'&region='+encodeURIComponent(geoRegionCode)+'&geoCity='+encodeURIComponent(geoCity)+'&q='+encodeURIComponent(term),{signal:controller.signal,cache:'no-store'});
         responseStatus=response.status;
         if(!response.ok)throw new Error('Location suggestions are temporarily unavailable (HTTP '+response.status+').');
         const data=await response.json();
@@ -111,7 +115,7 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
       }
     },250);
     return()=>{cancelled=true;clearTimeout(timer);controller.abort();};
-  },[city,selectedLocation,countryCode]);
+  },[city,selectedLocation,countryCode,geoRegionCode,geoCity]);
 
   useEffect(()=>{
     let cancelled=false;
