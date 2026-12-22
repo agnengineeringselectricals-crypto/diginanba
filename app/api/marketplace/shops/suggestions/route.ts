@@ -168,6 +168,10 @@ export async function GET(request: Request) {
   const requestedRegion = (url.searchParams.get('region') || '').trim().toUpperCase().slice(0, 12);
   const regionCode = requestedRegion.split('-').pop() || requestedRegion;
   const geoCity = short(url.searchParams.get('geoCity'), 100) || '';
+  const geoLatitudeValue = Number(url.searchParams.get('geoLat'));
+  const geoLongitudeValue = Number(url.searchParams.get('geoLon'));
+  const geoLatitude = Number.isFinite(geoLatitudeValue) && Math.abs(geoLatitudeValue) <= 90 ? geoLatitudeValue : null;
+  const geoLongitude = Number.isFinite(geoLongitudeValue) && Math.abs(geoLongitudeValue) <= 180 ? geoLongitudeValue : null;
   const geoCityNormalized = geoCity.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '');
   const cityRegion = countryCode === 'IN'
     ? INDIAN_CITIES.find((item) =>
@@ -880,7 +884,7 @@ export async function GET(request: Request) {
                        OR word_similarity(term, lower(value)) >= 0.70
                   )
                ORDER BY geo_rank, context_rank, match_rank, value, district NULLS LAST
-               LIMIT 40`,
+               ORDER BY geo_rank, context_rank, match_rank, value, district NULLS LAST\n               LIMIT 120`,
               [fuzzySearchTerms, contextQuery, fuzzySearchTerms.map((term) => `${term}%`), geoState]
             )
           : Promise.resolve({ rows: [] }),
@@ -1129,9 +1133,25 @@ export async function GET(request: Request) {
         if (leftScore[0] === 0 || rightScore[0] === 0) {
           if (leftScore[0] !== rightScore[0]) return leftScore[0] - rightScore[0];
         }
+        const distanceKm = (item: Record<string, unknown>) => {
+          if (geoLatitude === null || geoLongitude === null) return Number.POSITIVE_INFINITY;
+          const latitude = Number(item.latitude);
+          const longitude = Number(item.longitude);
+          if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return Number.POSITIVE_INFINITY;
+          const radians = (degrees: number) => degrees * Math.PI / 180;
+          const dLat = radians(latitude - geoLatitude);
+          const dLon = radians(longitude - geoLongitude);
+          const aValue = Math.sin(dLat / 2) ** 2
+            + Math.cos(radians(geoLatitude)) * Math.cos(radians(latitude)) * Math.sin(dLon / 2) ** 2;
+          return 6371 * 2 * Math.atan2(Math.sqrt(aValue), Math.sqrt(1 - aValue));
+        };
+        const leftDistance = distanceKm(a as Record<string, unknown>);
+        const rightDistance = distanceKm(b as Record<string, unknown>);
         const leftGeo = geoRank(a as Record<string, unknown>);
         const rightGeo = geoRank(b as Record<string, unknown>);
         if (leftGeo !== rightGeo) return leftGeo - rightGeo;
+        if (Number.isFinite(leftDistance) && Number.isFinite(rightDistance)
+            && Math.abs(leftDistance - rightDistance) > 2) return leftDistance - rightDistance;
         if (leftScore[0] !== rightScore[0]) return leftScore[0] - rightScore[0];
         if (leftScore[1] !== rightScore[1]) return leftScore[1] - rightScore[1];
         const leftContext = Number((a as Record<string, unknown>).context_rank ?? 1);
