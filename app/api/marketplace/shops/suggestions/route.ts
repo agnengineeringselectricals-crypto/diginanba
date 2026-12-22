@@ -1147,9 +1147,16 @@ export async function GET(request: Request) {
         const expectedDistrict = normalize(visitorGeoDistrict);
         const expectedState = normalize(visitorGeoState || geoState);
         const geoRank = (item: Record<string, unknown>) => {
-          const itemState = normalize(item.state || item.region);
-          const itemDistrict = normalize(item.district);
-          const itemPlaces = [item.city, item.town, item.village].map(normalize);
+          // Sources expose hierarchy under different field names: the LGD
+          // search view uses district/state, while official village, postal,
+          // and habitation imports commonly use district_name/state_name.
+          const itemState = normalize(item.state || item.state_name || item.region);
+          const itemDistrict = normalize(item.district || item.district_name);
+          const itemPlaces = [
+            item.city, item.city_name, item.town, item.town_name,
+            item.village, item.village_name, item.subdistrict, item.subdistrict_name,
+            item.block, item.block_name, item.parent_village_name,
+          ].map(normalize);
           if (expectedDistrict && itemDistrict === expectedDistrict) return 0;
           if (expectedCity && itemPlaces.includes(expectedCity)) return 0;
           if (expectedState && itemState === expectedState) return 1;
@@ -1157,8 +1164,9 @@ export async function GET(request: Request) {
         };
         const leftScore = score(a as Record<string, unknown>);
         const rightScore = score(b as Record<string, unknown>);
-        // Geographic relevance comes first: exact same-named localities in
-        // other states must not outrank matches in the visitor's GPS district.
+        // Keep the visitor's district/state ahead of similarly named matches
+        // elsewhere in India, even when the remote result is an exact spelling
+        // and the local result is a fuzzy spelling.
         const leftGeo = geoRank(a as Record<string, unknown>);
         const rightGeo = geoRank(b as Record<string, unknown>);
         if (leftGeo !== rightGeo) return leftGeo - rightGeo;
