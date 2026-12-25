@@ -938,7 +938,7 @@ export async function GET(request: Request) {
                           WHEN habitation_name_normalized LIKE ANY($2::text[]) THEN 1
                           ELSE 2
                         END,
-                        CASE WHEN $3 <> '' AND lower(state_name) = lower($3) THEN 0 ELSE 1 END,
+                        CASE WHEN $3 <> '' AND regexp_replace(lower(state_name), '[^a-z0-9]+', '', 'g') = regexp_replace(lower($3), '[^a-z0-9]+', '', 'g') THEN 0 ELSE 1 END,
                         CASE WHEN $4 <> '' AND lower(district_name) = lower($4) THEN 0 ELSE 1 END,
                         habitation_name
                LIMIT 30`,
@@ -1154,12 +1154,13 @@ export async function GET(request: Request) {
         };
         const expectedCity = visitorGeoDistrict ? '' : normalize(geoAliases[geoCity.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '')] || geoCity);
         const expectedDistrict = normalize(visitorGeoDistrict);
-        const expectedState = normalize(effectiveGeoState);
+        const normalizeState = (value: unknown) => normalize(value).replace(/\s+/g, '');
+        const expectedState = normalizeState(effectiveGeoState);
         const geoRank = (item: Record<string, unknown>) => {
-          // Sources expose hierarchy under different field names: the LGD
-          // search view uses district/state, while official village, postal,
-          // and habitation imports commonly use district_name/state_name.
-          const itemState = normalize(item.state || item.state_name || item.region);
+          // Sources expose hierarchy under different field names and some
+          // imports spell Tamil Nadu as "Tamilnadu". Compare compact state
+          // names so equivalent labels receive the same geographic priority.
+          const itemState = normalizeState(item.state || item.state_name || item.region);
           const itemDistrict = normalize(item.district || item.district_name);
           const itemPlaces = [
             item.city, item.city_name, item.town, item.town_name,
