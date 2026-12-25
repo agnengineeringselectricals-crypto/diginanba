@@ -568,7 +568,7 @@ export async function GET(request: Request) {
                           WHEN 'post_office' THEN 10 WHEN 'district' THEN 11 ELSE 12
                         END,
                         name
-               LIMIT 80`,
+               LIMIT 250`,
               [fuzzySearchTerms, fuzzySearchTerms.map((term) => `${term}%`), contextQuery]
             )
           : db.query(
@@ -919,22 +919,58 @@ export async function GET(request: Request) {
       });
       const strongestMatch = bestFirst[0];
       const remaining = candidates.filter((item) => item !== strongestMatch);
+      const stateName = (item: Record<string, unknown>) =>
+        normalize(item.state || item.state_name || item.region);
       const stateGroupRank = (item: Record<string, unknown>) =>
-        normalize(item.state || item.state_name || item.region) === 'tamil nadu' ? 0 : 1;
+        stateName(item) === 'tamil nadu' ? 0 : 1;
       remaining.sort((a, b) => {
         const left = a as Record<string, unknown>;
         const right = b as Record<string, unknown>;
         const groupOrder = stateGroupRank(left) - stateGroupRank(right);
         if (groupOrder !== 0) return groupOrder;
-        const stateOrder = normalize(left.state || left.state_name || left.region)
-          .localeCompare(normalize(right.state || right.state_name || right.region), 'en-IN');
+        const stateOrder = stateName(left).localeCompare(stateName(right), 'en-IN');
         if (stateOrder !== 0) return stateOrder;
         const nameOrder = normalize(left.value).localeCompare(normalize(right.value), 'en-IN');
         if (nameOrder !== 0) return nameOrder;
         return normalize(left.district || left.district_name)
           .localeCompare(normalize(right.district || right.district_name), 'en-IN');
       });
-      const rankedSuggestions = strongestMatch ? [strongestMatch, ...remaining] : remaining;
+
+      // GPS never filters the national result set. When a query has matches
+      // in multiple states, cap each state's initial contribution so a large
+      // state (often Tamil Nadu for South-Indian prefixes) cannot occupy all
+      // 20 suggestions. Keep Tamil Nadu first, then other states/UTs in
+      // alphabetical order. If only one state matches, show its full ranking.
+      const matchedStates = new Set(candidates
+        .map((item) => stateName(item as Record<string, unknown>))
+        .filter(Boolean));
+      const hasMultipleStates = matchedStates.size > 1;
+      const maxInitialPerState = 3;
+      const stateCounts = new Map<string, number>();
+      if (strongestMatch) {
+        const strongestState = stateName(strongestMatch as Record<string, unknown>);
+        if (strongestState) stateCounts.set(strongestState, 1);
+      }
+      const diverseRemaining: typeof remaining = [];
+      const deferredRemaining: typeof remaining = [];
+      for (const item of remaining) {
+        const state = stateName(item as Record<string, unknown>);
+        if (!hasMultipleStates || !state || (stateCounts.get(state) || 0) < maxInitialPerState) {
+          diverseRemaining.push(item);
+          if (state) stateCounts.set(state, (stateCounts.get(state) || 0) + 1);
+        } else {
+          deferredRemaining.push(item);
+        }
+      }
+      // Use spare slots when the nationwide candidate pool has fewer than
+      // 20 results after state balancing.
+      const selectedRemaining = [
+        ...diverseRemaining,
+        ...deferredRemaining.slice(0, Math.max(0, 19 - diverseRemaining.length)),
+      ];
+      const rankedSuggestions = strongestMatch
+        ? [strongestMatch, ...selectedRemaining]
+        : selectedRemaining;
       const response = NextResponse.json({
         suggestions: rankedSuggestions.slice(0, 20),
       });
