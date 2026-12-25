@@ -654,14 +654,6 @@ export async function GET(request: Request) {
 
           [canonicalQuery, countryCode, contextQuery]
         ),
-        Promise.resolve({ rows: [] }),
-        // Unified India location directory is the primary LGD source for all
-        // covered States/UTs, including Tamil Nadu. India Post remains a separate
-        // postal source, while the legacy Tamil Nadu result set below is retained
-        // temporarily as a compatibility supplement for unresolved reconciliation
-        // exceptions and older locality records.
-        Promise.resolve({ rows: [] }),
-        Promise.resolve({ rows: [] }),
         postalNamePromise,
       ]);
       const databaseQueriesDuration = performance.now() - databaseQueriesStartedAt;
