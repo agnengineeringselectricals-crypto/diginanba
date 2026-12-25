@@ -926,23 +926,23 @@ export async function GET(request: Request) {
         const rightItem = b as Record<string, unknown>;
         const matchOrder = compareMatch(leftItem, rightItem);
         if (matchOrder !== 0) return matchOrder;
-        // When a query resolves to a canonical city, show the city entity before
-        // its post offices; GPS then breaks ties within the same entity class.
+        // For equally strong text matches, geographic relevance is the
+        // tie-breaker before entity type. This lets the GPS district's
+        // Thuvakkudi beat a same-prefix post office elsewhere in India.
+        const districtOrder = (item: Record<string, unknown>) =>
+          visitorGeoDistrict && normalize(item.district || item.district_name) === normalize(visitorGeoDistrict) ? 0 : 1;
+        const stateOrder = (item: Record<string, unknown>) =>
+          effectiveGeoState && normalize(item.state || item.state_name || item.region).replace(/\s+/g, '') === normalize(effectiveGeoState).replace(/\s+/g, '') ? 0 : 1;
         const entityPriority = (item: Record<string, unknown>) => {
           const kind = String(item.kind || '').toLocaleLowerCase('en-IN');
           if (kind.includes('city')) return 0;
           if (kind.includes('post office')) return 1;
           return 2;
         };
-        const entityOrder = entityPriority(leftItem) - entityPriority(rightItem);
-        if (entityOrder !== 0) return entityOrder;
-        const districtOrder = (item: Record<string, unknown>) =>
-          visitorGeoDistrict && normalize(item.district || item.district_name) === normalize(visitorGeoDistrict) ? 0 : 1;
-        const stateOrder = (item: Record<string, unknown>) =>
-          effectiveGeoState && normalize(item.state || item.state_name || item.region).replace(/\s+/g, '') === normalize(effectiveGeoState).replace(/\s+/g, '') ? 0 : 1;
-        return districtOrder(a as Record<string, unknown>) - districtOrder(b as Record<string, unknown>)
-          || stateOrder(a as Record<string, unknown>) - stateOrder(b as Record<string, unknown>)
-          || distanceKm(a as Record<string, unknown>) - distanceKm(b as Record<string, unknown>);
+        return districtOrder(leftItem) - districtOrder(rightItem)
+          || stateOrder(leftItem) - stateOrder(rightItem)
+          || entityPriority(leftItem) - entityPriority(rightItem)
+          || distanceKm(leftItem) - distanceKm(rightItem);
       });
       const strongestMatch = bestFirst[0];
       const remaining = candidates.filter((item) => item !== strongestMatch);
