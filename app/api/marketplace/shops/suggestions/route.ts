@@ -838,108 +838,91 @@ export async function GET(request: Request) {
       // This prevents a fuzzy Tamil Nadu hit from appearing above a much
       // closer national LGD match, and prefers a village whose own subdistrict
       // has the same name when several states contain the same village name.
-      const rankedSuggestions = Array.from(merged.values()).sort((a, b) => {
-        const normalize = (value: unknown) => String(value || '')
-          .toLocaleLowerCase('en-IN')
-          .normalize('NFD')
-          .replace(/[\\u0300-\\u036f]/g, '')
-          .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
-          .trim();
-        const target = normalize(canonicalQuery);
-        const compactTarget = target.replace(/[^\\p{L}\\p{N}]+/gu, '');
-        const score = (item: Record<string, unknown>) => {
-          const value = normalize(item.value);
-          const isPostalOffice = String(item.kind || '').toLocaleLowerCase('en-IN').includes('post office');
-          const postalStem = isPostalOffice ? value.replace(/\\s+(b o|s o|h o|m d g)$/, '') : value;
-          if (isPostalOffice && postalStem === target) return [0, 0];
-          if (isPostalOffice && postalStem.startsWith(target)) return [1, 0];
-          if (value === target) return [0, 0];
-          if (value.startsWith(target)) return [1, 0];
-
-          // Treat a spaced partial query as a continuous prefix too:
-          // "mela kal" should match "Melakalkandar Kottai" before
-          // unrelated fuzzy names such as "Melaka".
-          const compactValue = value.replace(/[^\\p{L}\\p{N}]+/gu, '');
-          if (compactTarget.length >= 5 && compactValue.startsWith(compactTarget)) return [1.5, 0];
-
-          const previous = Array.from({ length: value.length + 1 }, (_, i) => i);
-          for (let i = 1; i <= target.length; i++) {
-            let diagonal = previous[0];
-            previous[0] = i;
-            for (let j = 1; j <= value.length; j++) {
-              const above = previous[j];
-              previous[j] = Math.min(
-                previous[j] + 1,
-                previous[j - 1] + 1,
-                diagonal + (target[i - 1] === value[j - 1] ? 0 : 1)
-              );
-              diagonal = above;
-            }
+      const candidates = Array.from(merged.values());
+      const normalize = (value: unknown) => String(value || '')
+        .toLocaleLowerCase('en-IN')
+        .normalize('NFD')
+        .replace(/[\\u0300-\\u036f]/g, '')
+        .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
+        .trim();
+      const target = normalize(canonicalQuery);
+      const compactTarget = target.replace(/[^\\p{L}\\p{N}]+/gu, '');
+      const matchScore = (item: Record<string, unknown>): [number, number] => {
+        const value = normalize(item.value);
+        const isPostalOffice = String(item.kind || '').toLocaleLowerCase('en-IN').includes('post office');
+        const postalStem = isPostalOffice ? value.replace(/\\s+(b o|s o|h o|m d g)$/, '') : value;
+        if (isPostalOffice && postalStem === target) return [0, 0];
+        if (isPostalOffice && postalStem.startsWith(target)) return [1, 0];
+        if (value === target) return [0, 0];
+        if (value.startsWith(target)) return [1, 0];
+        const compactValue = value.replace(/[^\\p{L}\\p{N}]+/gu, '');
+        if (compactTarget.length >= 5 && compactValue.startsWith(compactTarget)) return [1, 0];
+        const previous = Array.from({ length: value.length + 1 }, (_, i) => i);
+        for (let i = 1; i <= target.length; i++) {
+          let diagonal = previous[0];
+          previous[0] = i;
+          for (let j = 1; j <= value.length; j++) {
+            const above = previous[j];
+            previous[j] = Math.min(
+              previous[j] + 1,
+              previous[j - 1] + 1,
+              diagonal + (target[i - 1] === value[j - 1] ? 0 : 1)
+            );
+            diagonal = above;
           }
-          const distance = previous[value.length];
-          const ratio = distance / Math.max(target.length, value.length, 1);
-          return [ratio <= 0.35 ? 3 : 4, ratio];
-        };
-        const geoAliases: Record<string, string> = {
-          trichy: 'tiruchirappalli', tiruchy: 'tiruchirappalli',
-          tiruchi: 'tiruchirappalli', tiruchirapalli: 'tiruchirappalli',
-          tiruchirappally: 'tiruchirappalli',
-        };
-        const expectedCity = visitorGeoDistrict ? '' : normalize(geoAliases[geoCity.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '')] || geoCity);
-        const expectedDistrict = normalize(visitorGeoDistrict);
-        const normalizeState = (value: unknown) => normalize(value).replace(/\s+/g, '');
-        const expectedState = normalizeState(effectiveGeoState);
-        const geoRank = (item: Record<string, unknown>) => {
-          // Sources expose hierarchy under different field names and some
-          // imports spell Tamil Nadu as "Tamilnadu". Compare compact state
-          // names so equivalent labels receive the same geographic priority.
-          const itemState = normalizeState(item.state || item.state_name || item.region);
-          const itemDistrict = normalize(item.district || item.district_name);
-          const itemPlaces = [
-            item.city, item.city_name, item.town, item.town_name,
-            item.village, item.village_name, item.subdistrict, item.subdistrict_name,
-            item.block, item.block_name, item.parent_village_name,
-          ].map(normalize);
-          if (expectedDistrict && itemDistrict === expectedDistrict) return 0;
-          if (expectedCity && itemPlaces.includes(expectedCity)) return 0;
-          if (expectedState && itemState === expectedState) return 1;
-          return 2;
-        };
-        const leftScore = score(a as Record<string, unknown>);
-        const rightScore = score(b as Record<string, unknown>);
-        // Match quality is the primary signal: an exact or strong spelling
-        // match anywhere must not be hidden by a weak fuzzy hit in the visitor's
-        // GPS district. Geographic context then breaks ties between similarly
-        // relevant candidates.
-        if (leftScore[0] !== rightScore[0]) return leftScore[0] - rightScore[0];
-        if (leftScore[1] !== rightScore[1]) return leftScore[1] - rightScore[1];
-        const leftGeo = geoRank(a as Record<string, unknown>);
-        const rightGeo = geoRank(b as Record<string, unknown>);
-        if (leftGeo !== rightGeo) return leftGeo - rightGeo;
-        const distanceKm = (item: Record<string, unknown>) => {
-          if (geoLatitude === null || geoLongitude === null) return Number.POSITIVE_INFINITY;
-          const latitude = Number(item.latitude);
-          const longitude = Number(item.longitude);
-          if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return Number.POSITIVE_INFINITY;
-          const radians = (degrees: number) => degrees * Math.PI / 180;
-          const dLat = radians(latitude - geoLatitude);
-          const dLon = radians(longitude - geoLongitude);
-          const aValue = Math.sin(dLat / 2) ** 2
-            + Math.cos(radians(geoLatitude)) * Math.cos(radians(latitude)) * Math.sin(dLon / 2) ** 2;
-          return 6371 * 2 * Math.atan2(Math.sqrt(aValue), Math.sqrt(1 - aValue));
-        };
-        const leftDistance = distanceKm(a as Record<string, unknown>);
-        const rightDistance = distanceKm(b as Record<string, unknown>);
-        if (Number.isFinite(leftDistance) && Number.isFinite(rightDistance)
-            && Math.abs(leftDistance - rightDistance) > 2) return leftDistance - rightDistance;
-        const leftContext = Number((a as Record<string, unknown>).context_rank ?? 1);
-        const rightContext = Number((b as Record<string, unknown>).context_rank ?? 1);
-        if (leftContext !== rightContext) return leftContext - rightContext;
-        const leftParentMatch = normalize(a.town) === normalize(a.value) ? 0 : 1;
-        const rightParentMatch = normalize(b.town) === normalize(b.value) ? 0 : 1;
-        if (leftParentMatch !== rightParentMatch) return leftParentMatch - rightParentMatch;
-        return String(a.value || '').localeCompare(String(b.value || ''), 'en-IN');
+        }
+        const distance = previous[value.length];
+        const ratio = distance / Math.max(target.length, value.length, 1);
+        return [ratio <= 0.35 ? 3 : 4, ratio];
+      };
+      const compareMatch = (left: Record<string, unknown>, right: Record<string, unknown>) => {
+        const l = matchScore(left);
+        const r = matchScore(right);
+        return l[0] - r[0] || l[1] - r[1];
+      };
+      // Select one strongest name match first. GPS is retained as a tie-breaker
+      // for equally strong matches; it must not scramble the alphabetical list.
+      const distanceKm = (item: Record<string, unknown>) => {
+        if (geoLatitude === null || geoLongitude === null) return Number.POSITIVE_INFINITY;
+        const latitude = Number(item.latitude);
+        const longitude = Number(item.longitude);
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return Number.POSITIVE_INFINITY;
+        const radians = (degrees: number) => degrees * Math.PI / 180;
+        const dLat = radians(latitude - geoLatitude);
+        const dLon = radians(longitude - geoLongitude);
+        const aValue = Math.sin(dLat / 2) ** 2
+          + Math.cos(radians(geoLatitude)) * Math.cos(radians(latitude)) * Math.sin(dLon / 2) ** 2;
+        return 6371 * 2 * Math.atan2(Math.sqrt(aValue), Math.sqrt(1 - aValue));
+      };
+      const bestFirst = [...candidates].sort((a, b) => {
+        const matchOrder = compareMatch(a as Record<string, unknown>, b as Record<string, unknown>);
+        if (matchOrder !== 0) return matchOrder;
+        const districtOrder = (item: Record<string, unknown>) =>
+          visitorGeoDistrict && normalize(item.district || item.district_name) === normalize(visitorGeoDistrict) ? 0 : 1;
+        const stateOrder = (item: Record<string, unknown>) =>
+          effectiveGeoState && normalize(item.state || item.state_name || item.region).replace(/\\s+/g, '') === normalize(effectiveGeoState).replace(/\\s+/g, '') ? 0 : 1;
+        return districtOrder(a as Record<string, unknown>) - districtOrder(b as Record<string, unknown>)
+          || stateOrder(a as Record<string, unknown>) - stateOrder(b as Record<string, unknown>)
+          || distanceKm(a as Record<string, unknown>) - distanceKm(b as Record<string, unknown>);
       });
+      const strongestMatch = bestFirst[0];
+      const remaining = candidates.filter((item) => item !== strongestMatch);
+      const stateGroupRank = (item: Record<string, unknown>) =>
+        normalize(item.state || item.state_name || item.region) === 'tamil nadu' ? 0 : 1;
+      remaining.sort((a, b) => {
+        const left = a as Record<string, unknown>;
+        const right = b as Record<string, unknown>;
+        const groupOrder = stateGroupRank(left) - stateGroupRank(right);
+        if (groupOrder !== 0) return groupOrder;
+        const stateOrder = normalize(left.state || left.state_name || left.region)
+          .localeCompare(normalize(right.state || right.state_name || right.region), 'en-IN');
+        if (stateOrder !== 0) return stateOrder;
+        const nameOrder = normalize(left.value).localeCompare(normalize(right.value), 'en-IN');
+        if (nameOrder !== 0) return nameOrder;
+        return normalize(left.district || left.district_name)
+          .localeCompare(normalize(right.district || right.district_name), 'en-IN');
+      });
+      const rankedSuggestions = strongestMatch ? [strongestMatch, ...remaining] : remaining;
       const response = NextResponse.json({
         suggestions: rankedSuggestions.slice(0, 20),
       });
