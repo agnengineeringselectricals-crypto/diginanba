@@ -276,35 +276,10 @@ export async function GET(request: Request) {
       return NextResponse.json({ suggestions: result.rows });
     }
     if (type === 'locations') {
-      // Browser GPS is more precise than Vercel's IP-derived region. Resolve it
-      // before starting state-filtered directory queries so a mobile carrier's
-      // inaccurate IP region cannot exclude the visitor's actual state.
-      let visitorGeoDistrict = '';
-      let visitorGeoState = '';
-      if (countryCode === 'IN' && geoLatitude !== null && geoLongitude !== null) {
-        try {
-          const nearestOffice = await db.query(
-            `SELECT district AS district_name, state AS state_name
-             FROM public.marketplace_location_search
-             WHERE country_code = 'IN' AND location_type = 'post_office'
-               AND latitude IS NOT NULL AND longitude IS NOT NULL
-               AND latitude <> 0 AND longitude <> 0
-               AND latitude BETWEEN $1 - 0.75 AND $1 + 0.75
-               AND longitude BETWEEN $2 - 0.75 AND $2 + 0.75
-             ORDER BY POWER(latitude - $1, 2)
-                    + POWER((longitude - $2) * COS(RADIANS($1)), 2)
-             LIMIT 1`,
-            [geoLatitude, geoLongitude]
-          );
-          visitorGeoDistrict = String(nearestOffice.rows[0]?.district_name || '');
-          visitorGeoState = String(nearestOffice.rows[0]?.state_name || '');
-        } catch (geoLookupError) {
-          console.warn('GPS district lookup skipped', geoLookupError);
-        }
-      }
-      // Prefer GPS-resolved state for every directory query; use IP region only
-      // when precise browser coordinates are unavailable or cannot be resolved.
-      const effectiveGeoState = visitorGeoState || geoState;
+      // Use the region resolved by the lightweight geo endpoint. Avoid a
+      // second, potentially expensive nearest-post-office scan before autocomplete.
+      const visitorGeoDistrict = '';
+      const effectiveGeoState = geoState;
 
       const normalized = q.toLocaleLowerCase('en-IN').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
       const commaParts = normalized.split(',').map((part) => part.trim()).filter(Boolean);
@@ -457,7 +432,7 @@ export async function GET(request: Request) {
           region: item.region,
         }));
       const databaseQueriesStartedAt = performance.now();
-      const [shopLocationResult, geographicResult, tamilNaduTestResult, indiaLgdResult, indiaHabitationResult, postalNameRows] = await Promise.all([
+      const [shopLocationResult, geographicResult, postalNameRows] = await Promise.all([
         db.query(
           `WITH location_values AS (
              SELECT city AS value, 'City / town' AS kind, city, district, region FROM marketplace_businesses WHERE business_type='shop' AND listing_status='published'
@@ -679,287 +654,17 @@ export async function GET(request: Request) {
 
           [canonicalQuery, countryCode, contextQuery]
         ),
-        countryCode === 'IN'
-          ? db.query(
-              `WITH place_candidates AS (
-                 SELECT village_name AS value, village_name_normalized AS normalized,
-                        district_name AS district, subdistrict_name AS town,
-                        village_name AS village, 'Village'::text AS kind,
-                        NULL::text AS postal_code, NULL::text AS post_office_name,
-                        ARRAY[]::text[] AS aliases
-                 FROM location_test.tamilnadu_official_villages
-                 WHERE village_name_normalized LIKE ANY($3::text[])
-                    OR village_name_normalized % ANY($1::text[])
-                 UNION
-                 SELECT DISTINCT subdistrict_name AS value,
-                        lower(regexp_replace(subdistrict_name, '[^a-zA-Z0-9]+', ' ', 'g')) AS normalized,
-                        district_name AS district, subdistrict_name AS town,
-                        NULL::text AS village, 'Taluk / subdistrict'::text AS kind,
-                        NULL::text AS postal_code, NULL::text AS post_office_name,
-                        ARRAY[]::text[] AS aliases
-                 FROM location_test.tamilnadu_official_villages
-                 WHERE lower(regexp_replace(subdistrict_name, '[^a-zA-Z0-9]+', ' ', 'g')) LIKE ANY($3::text[])
-                    OR lower(regexp_replace(subdistrict_name, '[^a-zA-Z0-9]+', ' ', 'g')) % ANY($1::text[])
-                 UNION ALL
-                 SELECT locality_name AS value, normalized_name AS normalized,
-                        district_name AS district, NULL::text AS town,
-                        NULL::text AS village, locality_type AS kind,
-                        pincode AS postal_code, post_office_name,
-                        aliases
-                 FROM location_test.tamilnadu_postal_localities
-                 WHERE state_name = 'Tamil Nadu'
-               ),
-               scored AS (
-                 SELECT p.*,
-                        CASE
-                          WHEN p.normalized = ANY($1::text[])
-                            OR EXISTS (SELECT 1 FROM unnest(p.aliases) a WHERE a = ANY($1::text[])) THEN 0
-                          WHEN EXISTS (
-                            SELECT 1 FROM unnest($1::text[]) t
-                            WHERE p.normalized LIKE t || '%'
-                               OR EXISTS (SELECT 1 FROM unnest(p.aliases) a WHERE a LIKE t || '%')
-                          ) THEN 1
-                          ELSE 2
-                        END AS match_rank,
-                        GREATEST(
-                          (SELECT MAX(GREATEST(similarity(p.normalized, term), word_similarity(term, p.normalized)))
-                           FROM unnest($1::text[]) AS term),
-                          COALESCE((
-                            SELECT MAX(GREATEST(similarity(alias, term), word_similarity(term, alias)))
-                            FROM unnest(p.aliases) AS alias
-                            CROSS JOIN unnest($1::text[]) AS term
-                          ), 0)
-                        ) AS match_score,
-                        CASE
-                          WHEN $2 = '' THEN 0
-                          WHEN lower(COALESCE(p.district,'')) LIKE '%' || lower($2) || '%'
-                            OR lower(COALESCE(p.town,'')) LIKE '%' || lower($2) || '%' THEN 0
-                          ELSE 1
-                        END AS context_rank
-                 FROM place_candidates p
-                 WHERE (
-                   (
-                     EXISTS (
-                       SELECT 1 FROM unnest($1::text[]) AS term
-                       WHERE p.normalized = term
-                          OR p.normalized LIKE term || '%'
-                          OR similarity(p.normalized, term) >= 0.48
-                          OR word_similarity(term, p.normalized) >= CASE WHEN array_length(regexp_split_to_array($1[1], '\\s+'), 1) > 1 THEN 0.72 ELSE 0.66 END
-                          OR EXISTS (
-                            SELECT 1 FROM unnest(p.aliases) AS alias
-                            WHERE alias = term
-                               OR alias LIKE term || '%'
-                               OR alias ILIKE '%' || term || '%'
-                               OR similarity(alias, term) >= 0.48
-                               OR word_similarity(term, alias) >= 0.66
-                          )
-                     )
-
-                   )
-                   OR (
-                     $2 = ''
-                     AND p.kind IN ('Village', 'Post Office', 'Postal locality')
-                     AND EXISTS (
-                       SELECT 1 FROM unnest($1::text[]) AS district_term
-                       WHERE lower(COALESCE(p.district, '')) LIKE '%' || lower(district_term) || '%'
-                     )
-                   )
-                 )
-               )
-               SELECT value, kind, NULL::text AS city, town, village, district,
-                      'Tamil Nadu'::text AS state, 'India'::text AS country,
-                      'IN'::text AS country_code, NULL::text AS region,
-                      postal_code, post_office_name, context_rank
-               FROM scored
-               WHERE match_rank < 2 OR match_score >= CASE WHEN array_length(regexp_split_to_array($1[1], '\\s+'), 1) > 1 THEN 0.72 ELSE 0.66 END
-               ORDER BY context_rank, match_rank, match_score DESC, value
-               LIMIT 20`,
-              [fuzzySearchTerms, postalContext || contextQuery, fuzzySearchTerms.map((term) => `${term}%`)]
-            )
-          : Promise.resolve({ rows: [] }),
+        Promise.resolve({ rows: [] }),
         // Unified India location directory is the primary LGD source for all
         // covered States/UTs, including Tamil Nadu. India Post remains a separate
         // postal source, while the legacy Tamil Nadu result set below is retained
         // temporarily as a compatibility supplement for unresolved reconciliation
         // exceptions and older locality records.
-        countryCode === 'IN'
-          ? db.query(
-              `WITH village_candidate_rows AS (
-                 -- Split exact, prefix, similarity and word-similarity matching
-                 -- into independent indexable branches. The previous OR/EXISTS
-                 -- predicate forced a sequential scan of all 677k India rows.
-                 SELECT ctid FROM location_test.india_location_directory
-                 WHERE country_code = 'IN' AND village_name_normalized = ANY($1::text[])
-                 UNION
-                 SELECT ctid FROM location_test.india_location_directory
-                 WHERE country_code = 'IN' AND village_name_normalized LIKE ANY($3::text[])
-                 UNION
-                 SELECT ctid FROM location_test.india_location_directory
-                 WHERE country_code = 'IN' AND village_name_normalized % ANY($1::text[])
-                   AND EXISTS (SELECT 1 FROM unnest($1::text[]) term
-                               WHERE similarity(village_name_normalized, term) >= 0.48)
-                 UNION
-                 SELECT ctid FROM location_test.india_location_directory
-                 WHERE country_code = 'IN' AND village_name_normalized %> ANY($1::text[])
-                   AND EXISTS (SELECT 1 FROM unnest($1::text[]) term
-                               WHERE word_similarity(term, village_name_normalized) >= 0.66)
-                 UNION
-                 SELECT ctid FROM location_test.india_location_directory
-                 WHERE country_code = 'IN' AND search_name_local_normalized IS NOT NULL
-                   AND search_name_local_normalized = ANY($1::text[])
-                 UNION
-                 SELECT ctid FROM location_test.india_location_directory
-                 WHERE country_code = 'IN' AND search_name_local_normalized IS NOT NULL
-                   AND search_name_local_normalized LIKE ANY($3::text[])
-                 UNION
-                 SELECT ctid FROM location_test.india_location_directory
-                 WHERE country_code = 'IN' AND search_name_local_normalized IS NOT NULL
-                   AND search_name_local_normalized % ANY($1::text[])
-                   AND EXISTS (SELECT 1 FROM unnest($1::text[]) term
-                               WHERE similarity(search_name_local_normalized, term) >= 0.48)
-                 UNION
-                 SELECT ctid FROM location_test.india_location_directory
-                 WHERE country_code = 'IN' AND search_name_local_normalized IS NOT NULL
-                   AND search_name_local_normalized %> ANY($1::text[])
-                   AND EXISTS (SELECT 1 FROM unnest($1::text[]) term
-                               WHERE word_similarity(term, search_name_local_normalized) >= 0.66)
-               ),
-               village_matches AS (
-                 SELECT
-                   CASE
-                     WHEN v.search_name_local_normalized = ANY($1::text[])
-                       OR v.village_name_normalized = ANY($1::text[])
-                     THEN COALESCE(NULLIF(v.village_name_local,''), v.village_name)
-                     ELSE v.village_name
-                   END AS value,
-                   'Village'::text AS kind,
-                   NULL::text AS city,
-                   v.subdistrict_name AS town,
-                   v.village_name AS village,
-                   v.district_name AS district,
-                   v.state_name AS state,
-                   v.state_name AS region,
-                   'India'::text AS country,
-                   v.country_code,
-                   NULL::text AS postal_code,
-                   CASE
-                     WHEN v.village_name_normalized = ANY($1::text[])
-                       OR v.search_name_local_normalized = ANY($1::text[]) THEN 0
-                     WHEN v.village_name_normalized LIKE ANY($3::text[])
-                       OR v.search_name_local_normalized LIKE ANY($3::text[]) THEN 1
-                     ELSE 2
-                   END AS match_rank,
-                   CASE WHEN $4 <> '' AND lower(v.state_name) = lower($4) THEN 0 ELSE 1 END AS geo_rank,
-                   CASE WHEN $2 = '' THEN 0
-                        WHEN lower(concat_ws(' ', v.subdistrict_name, v.district_name, v.state_name)) LIKE '%' || lower($2) || '%' THEN 0
-                        ELSE 1 END AS context_rank
-                 FROM location_test.india_location_directory v
-                 JOIN village_candidate_rows c ON v.ctid = c.ctid
-                 WHERE v.country_code = 'IN'
-               ),
-               subdistrict_matches AS (
-                 SELECT DISTINCT
-                   v.subdistrict_name AS value,
-                   'Taluk / subdistrict'::text AS kind,
-                   NULL::text AS city,
-                   v.subdistrict_name AS town,
-                   NULL::text AS village,
-                   v.district_name AS district,
-                   v.state_name AS state,
-                   v.state_name AS region,
-                   'India'::text AS country,
-                   v.country_code,
-                   NULL::text AS postal_code,
-                   CASE WHEN lower(regexp_replace(v.subdistrict_name,'[^a-zA-Z0-9]+',' ','g')) = ANY($1::text[]) THEN 0
-                        WHEN lower(regexp_replace(v.subdistrict_name,'[^a-zA-Z0-9]+',' ','g')) LIKE ANY($3::text[]) THEN 1
-                        ELSE 2 END AS match_rank,
-                   CASE WHEN $4 <> '' AND lower(v.state_name) = lower($4) THEN 0 ELSE 1 END AS geo_rank,
-                   CASE WHEN $2 = '' OR lower(concat_ws(' ',v.subdistrict_name,v.district_name,v.state_name)) LIKE '%' || lower($2) || '%' THEN 0 ELSE 1 END AS context_rank
-                 FROM location_test.india_location_directory v
-                 WHERE v.country_code = 'IN'
-                   AND (lower(regexp_replace(v.subdistrict_name,'[^a-zA-Z0-9]+',' ','g')) = ANY($1::text[])
-                     OR lower(regexp_replace(v.subdistrict_name,'[^a-zA-Z0-9]+',' ','g')) LIKE ANY($3::text[]))
-               ),
-               district_matches AS (
-                 SELECT DISTINCT
-                   v.district_name AS value,
-                   'District'::text AS kind,
-                   NULL::text AS city,
-                   NULL::text AS town,
-                   NULL::text AS village,
-                   v.district_name AS district,
-                   v.state_name AS state,
-                   v.state_name AS region,
-                   'India'::text AS country,
-                   v.country_code,
-                   NULL::text AS postal_code,
-                   CASE WHEN lower(regexp_replace(v.district_name,'[^a-zA-Z0-9]+',' ','g')) = ANY($1::text[]) THEN 0
-                        WHEN lower(regexp_replace(v.district_name,'[^a-zA-Z0-9]+',' ','g')) LIKE ANY($3::text[]) THEN 1
-                        ELSE 2 END AS match_rank,
-                   CASE WHEN $4 <> '' AND lower(v.state_name) = lower($4) THEN 0 ELSE 1 END AS geo_rank,
-                   CASE WHEN $2 = '' OR lower(concat_ws(' ',v.district_name,v.state_name)) LIKE '%' || lower($2) || '%' THEN 0 ELSE 1 END AS context_rank
-                 FROM location_test.india_location_directory v
-                 WHERE v.country_code = 'IN'
-                   AND (lower(regexp_replace(v.district_name,'[^a-zA-Z0-9]+',' ','g')) = ANY($1::text[])
-                     OR lower(regexp_replace(v.district_name,'[^a-zA-Z0-9]+',' ','g')) LIKE ANY($3::text[]))
-               )
-               SELECT value, kind, city, town, village, district, state, region,
-                      country, country_code, postal_code, geo_rank, context_rank
-               FROM (
-                 SELECT * FROM village_matches
-                 UNION ALL SELECT * FROM subdistrict_matches
-                 UNION ALL SELECT * FROM district_matches
-               ) matches
-               WHERE match_rank < 2
-                  OR EXISTS (
-                    SELECT 1 FROM unnest($1::text[]) term
-                    WHERE similarity(lower(value), term) >= 0.55
-                       OR word_similarity(term, lower(value)) >= 0.70
-                  )
-               ORDER BY geo_rank, context_rank, match_rank, value, district NULLS LAST
-               LIMIT 120`,
-              [fuzzySearchTerms, contextQuery, fuzzySearchTerms.map((term) => `${term}%`), effectiveGeoState]
-            )
-          : Promise.resolve({ rows: [] }),
-        countryCode === 'IN'
-          ? db.query(
-              `SELECT habitation_name AS value,
-                      'Habitation'::text AS kind,
-                      NULL::text AS city,
-                      subdistrict_name AS town,
-                      parent_village_name AS village,
-                      district_name AS district,
-                      state_name AS state,
-                      state_name AS region,
-                      'India'::text AS country,
-                      'IN'::text AS country_code,
-                      pincode AS postal_code,
-                      0 AS context_rank
-               FROM location_test.india_habitations
-               WHERE habitation_name_normalized = ANY($1::text[])
-                  OR habitation_name_normalized LIKE ANY($2::text[])
-                  OR habitation_name_normalized % ANY($1::text[])
-                  OR search_aliases && $1::text[]
-               ORDER BY CASE
-                          WHEN habitation_name_normalized = ANY($1::text[]) THEN 0
-                          WHEN habitation_name_normalized LIKE ANY($2::text[]) THEN 1
-                          ELSE 2
-                        END,
-                        CASE WHEN $3 <> '' AND regexp_replace(lower(state_name), '[^a-z0-9]+', '', 'g') = regexp_replace(lower($3), '[^a-z0-9]+', '', 'g') THEN 0 ELSE 1 END,
-                        CASE WHEN $4 <> '' AND lower(district_name) = lower($4) THEN 0 ELSE 1 END,
-                        habitation_name
-               LIMIT 30`,
-              [fuzzySearchTerms, fuzzySearchTerms.map((term) => `${term}%`), effectiveGeoState, visitorGeoDistrict]
-            )
-          : Promise.resolve({ rows: [] }),
+        Promise.resolve({ rows: [] }),
+        Promise.resolve({ rows: [] }),
         postalNamePromise,
       ]);
       const databaseQueriesDuration = performance.now() - databaseQueriesStartedAt;
-      // TN test data and national LGD data are fetched separately in parallel.
-      const tamilNaduTestRows = tamilNaduTestResult.rows;
-      const indiaLgdRows = indiaLgdResult.rows;
-      const indiaHabitationRows = indiaHabitationResult.rows;
-
       // Run bounded typo-tolerant matching for every location query once it
       // is long enough to be meaningful. This runs alongside prefix matching,
       // because a partial prefix may return unrelated places and otherwise
@@ -1078,11 +783,8 @@ export async function GET(request: Request) {
       const orderedGeography = [
         ...postalNameRows,
         ...postalContextRows,
-        ...indiaHabitationRows,
         ...promotedCities,
         ...geographyRows.filter((item) => !promotedGeographyRows.has(item)),
-        ...tamilNaduTestRows,
-        ...indiaLgdRows,
       ];
       const result = { rows: [...orderedGeography, ...shopLocationResult.rows] };
       const merged = new Map<string, (typeof cityMatches)[number] | (typeof result.rows)[number]>();
