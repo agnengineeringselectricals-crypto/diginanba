@@ -817,7 +817,7 @@ export async function GET(request: Request) {
       // "Sai Nagar" into a single suggestion.
       const locationKey = (item: Record<string, unknown>) => [
         item.value,
-        item.kind,
+        String(item.kind || '').toLocaleLowerCase('en-IN').includes('post office') ? 'post office' : item.kind,
         item.state || item.state_name || item.region,
         item.district || item.district_name,
         item.city || item.city_name,
@@ -828,7 +828,20 @@ export async function GET(request: Request) {
       ].map((part) => String(part || '').trim().toLocaleLowerCase('en-IN')).join('|');
       for (const item of orderedGeography) {
         const key = locationKey(item as Record<string, unknown>);
-        if (!merged.has(key)) merged.set(key, item);
+        const existing = merged.get(key);
+        if (!existing) {
+          merged.set(key, item);
+        } else {
+          const existingKind = String((existing as Record<string, unknown>).kind || '');
+          const incomingKind = String((item as Record<string, unknown>).kind || '');
+          merged.set(key, {
+            ...existing,
+            ...item,
+            // Retain the richer post-office label while merging coordinates
+            // and location_id from the indexed geographic record.
+            kind: existingKind.includes('Post Office') ? existingKind : incomingKind || existingKind,
+          });
+        }
       }
       for (const item of shopLocationResult.rows) {
         const key = locationKey(item as Record<string, unknown>);
