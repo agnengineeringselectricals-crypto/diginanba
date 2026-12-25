@@ -860,29 +860,27 @@ export async function GET(request: Request) {
         .trim();
       const target = normalize(canonicalQuery);
       const compactTarget = target.replace(/[^\p{L}\p{N}]+/gu, '');
-      const matchScore = (item: Record<string, unknown>): [number, number] => {
+      const matchScore = (item: Record<string, unknown>): [number, number, number] => {
         const value = normalize(item.value);
         const isPostalOffice = String(item.kind || '').toLocaleLowerCase('en-IN').includes('post office');
         const postalStem = isPostalOffice ? value.replace(/\s+(b o|s o|h o|m d g)$/, '') : value;
-        // When several names share the typed prefix, prefer the candidate
-        // whose next character continues the user's spelling. For example,
-        // "thuvak" -> "thuvakkudi" (next char "k") before
-        // "thuvakudimalai" (next char "u").
+        // Prefix strength is compared before geography. The next character
+        // is a final alphabetical tie-break, not a stronger text match.
         const nextCharacterRank = (candidate: string, prefix: string) =>
           candidate.startsWith(prefix) && candidate.length > prefix.length
             ? candidate.codePointAt(prefix.length) ?? 0
             : 0;
-        if (isPostalOffice && postalStem === target) return [0, 0];
-        if (value === target) return [0, 0];
+        if (isPostalOffice && postalStem === target) return [0, 0, 0];
+        if (value === target) return [0, 0, 0];
         if (isPostalOffice && postalStem.startsWith(target)) {
-          return [1, nextCharacterRank(postalStem, target)];
+          return [1, 0, nextCharacterRank(postalStem, target)];
         }
         if (value.startsWith(target)) {
-          return [1, nextCharacterRank(value, target)];
+          return [1, 0, nextCharacterRank(value, target)];
         }
         const compactValue = value.replace(/[^\p{L}\p{N}]+/gu, '');
         if (compactTarget.length >= 5 && compactValue.startsWith(compactTarget)) {
-          return [1, nextCharacterRank(compactValue, compactTarget)];
+          return [1, 0, nextCharacterRank(compactValue, compactTarget)];
         }
         const previous = Array.from({ length: value.length + 1 }, (_, i) => i);
         for (let i = 1; i <= target.length; i++) {
@@ -900,7 +898,7 @@ export async function GET(request: Request) {
         }
         const distance = previous[value.length];
         const ratio = distance / Math.max(target.length, value.length, 1);
-        return [ratio <= 0.35 ? 3 : 4, ratio];
+        return [ratio <= 0.35 ? 3 : 4, ratio, 0];
       };
       const compareMatch = (left: Record<string, unknown>, right: Record<string, unknown>) => {
         const l = matchScore(left);
@@ -939,8 +937,10 @@ export async function GET(request: Request) {
           if (kind.includes('post office')) return 1;
           return 2;
         };
+        const nextCharacterOrder = matchScore(leftItem)[2] - matchScore(rightItem)[2];
         return districtOrder(leftItem) - districtOrder(rightItem)
           || stateOrder(leftItem) - stateOrder(rightItem)
+          || nextCharacterOrder
           || entityPriority(leftItem) - entityPriority(rightItem)
           || distanceKm(leftItem) - distanceKm(rightItem);
       });
