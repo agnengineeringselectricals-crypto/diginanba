@@ -842,15 +842,15 @@ export async function GET(request: Request) {
       const normalize = (value: unknown) => String(value || '')
         .toLocaleLowerCase('en-IN')
         .normalize('NFD')
-        .replace(/[\\u0300-\\u036f]/g, '')
-        .replace(/[^\\p{L}\\p{N}]+/gu, ' ')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^\p{L}\p{N}]+/gu, ' ')
         .trim();
       const target = normalize(canonicalQuery);
-      const compactTarget = target.replace(/[^\\p{L}\\p{N}]+/gu, '');
+      const compactTarget = target.replace(/[^\p{L}\p{N}]+/gu, '');
       const matchScore = (item: Record<string, unknown>): [number, number] => {
         const value = normalize(item.value);
         const isPostalOffice = String(item.kind || '').toLocaleLowerCase('en-IN').includes('post office');
-        const postalStem = isPostalOffice ? value.replace(/\\s+(b o|s o|h o|m d g)$/, '') : value;
+        const postalStem = isPostalOffice ? value.replace(/\s+(b o|s o|h o|m d g)$/, '') : value;
         if (isPostalOffice && postalStem === target) return [0, 0];
         if (isPostalOffice && postalStem.startsWith(target)) return [1, 0];
         if (value === target) return [0, 0];
@@ -912,7 +912,7 @@ export async function GET(request: Request) {
         const districtOrder = (item: Record<string, unknown>) =>
           visitorGeoDistrict && normalize(item.district || item.district_name) === normalize(visitorGeoDistrict) ? 0 : 1;
         const stateOrder = (item: Record<string, unknown>) =>
-          effectiveGeoState && normalize(item.state || item.state_name || item.region).replace(/\\s+/g, '') === normalize(effectiveGeoState).replace(/\\s+/g, '') ? 0 : 1;
+          effectiveGeoState && normalize(item.state || item.state_name || item.region).replace(/\s+/g, '') === normalize(effectiveGeoState).replace(/\s+/g, '') ? 0 : 1;
         return districtOrder(a as Record<string, unknown>) - districtOrder(b as Record<string, unknown>)
           || stateOrder(a as Record<string, unknown>) - stateOrder(b as Record<string, unknown>)
           || distanceKm(a as Record<string, unknown>) - distanceKm(b as Record<string, unknown>);
@@ -986,7 +986,6 @@ export async function GET(request: Request) {
       const response = NextResponse.json({
         suggestions: rankedSuggestions.slice(0, 20),
       });
-      response.headers.set('X-Location-Ranking-Debug', `gps-district=${visitorGeoDistrict || 'none'};gps-state=${visitorGeoState || 'none'};fallback-state=${geoState || 'none'}`);
       response.headers.set(
         'Server-Timing',
         `db;dur=${databaseQueriesDuration.toFixed(1)}, total;dur=${(performance.now() - requestStartedAt).toFixed(1)}`
