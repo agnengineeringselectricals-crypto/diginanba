@@ -24,6 +24,8 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
   const [productSuggestionsOpen,setProductSuggestionsOpen]=useState(false);
   const [locationSuggestionsOpen,setLocationSuggestionsOpen]=useState(false);
   const [locationLoading,setLocationLoading]=useState(false);
+  const [locationHasMore,setLocationHasMore]=useState(false);
+  const [locationLoadingMore,setLocationLoadingMore]=useState(false);
   const [locationSuggestionError,setLocationSuggestionError]=useState('');
   const [selectedProduct,setSelectedProduct]=useState('');
   const [selectedLocation,setSelectedLocation]=useState('');
@@ -99,12 +101,13 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
       let responseStatus=0;
       try{
         const geoParams='&geoLat='+encodeURIComponent(geoLatitude??'')+'&geoLon='+encodeURIComponent(geoLongitude??'');
-        const response=await fetch('/api/marketplace/shops/suggestions?type=locations&country='+encodeURIComponent(countryCode)+'&region='+encodeURIComponent(geoRegionCode)+'&geoCity='+encodeURIComponent(geoCity)+geoParams+'&q='+encodeURIComponent(term),{signal:controller.signal,cache:'no-store'});
+        const response=await fetch('/api/marketplace/shops/suggestions?type=locations&country='+encodeURIComponent(countryCode)+'&region='+encodeURIComponent(geoRegionCode)+'&geoCity='+encodeURIComponent(geoCity)+geoParams+'&q='+encodeURIComponent(term)+'&limit=50&offset=0',{signal:controller.signal,cache:'no-store'});
         responseStatus=response.status;
         if(!response.ok)throw new Error('Location suggestions are temporarily unavailable (HTTP '+response.status+').');
         const data=await response.json();
         if(!cancelled){
           setLocationSuggestions(Array.isArray(data.suggestions)?data.suggestions:[]);
+          setLocationHasMore(Boolean(data.has_more));
           if(data.error)throw new Error(data.error);
         }
       }catch(e){
@@ -273,7 +276,24 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
         </div>
         <div style={{position:'relative'}}>
           <input aria-label="City, town, village, street or local area" value={city} onFocus={()=>{if(!geoCoordinatesRequested){setGeoCoordinatesRequested(true);if(navigator.geolocation){navigator.geolocation.getCurrentPosition(position=>{preciseBrowserGeoResolved.current=true;setGeoLatitude(position.coords.latitude);setGeoLongitude(position.coords.longitude);},error=>{console.warn('[DigiNanba] Precise browser location unavailable; retrying is enabled.',error.code);setGeoCoordinatesRequested(false);},{maximumAge:60000,timeout:15000,enableHighAccuracy:true});}else{setGeoCoordinatesRequested(false);}}if(city.trim().length>=2)setLocationSuggestionsOpen(true);}} onChange={e=>{setSelectedLocation('');setSelectedLocationContext('');setCity(e.target.value);setLocationSuggestionsOpen(e.target.value.trim().length>=2);}} placeholder="City, village or area (e.g. Sai Nagar, Puttaparthi)" style={field}/>
-          {locationSuggestionsOpen&&(locationLoading||locationSuggestionError||locationSuggestions.length>0||city.trim().length>=2)?<div role="listbox" aria-label="Matching locations" style={suggestionPanel}>
+          {locationSuggestionsOpen&&(locationLoading||locationSuggestionError||locationSuggestions.length>0||city.trim().length>=2)?<div role="listbox" aria-label="Matching locations" style={suggestionPanel} onScroll={async event=>{
+            const panel=event.currentTarget;
+            if(panel.scrollHeight-panel.scrollTop-panel.clientHeight>28||!locationHasMore||locationLoadingMore||locationLoading)return;
+            setLocationLoadingMore(true);
+            try{
+              const geoParams='&geoLat='+encodeURIComponent(geoLatitude??'')+'&geoLon='+encodeURIComponent(geoLongitude??'');
+              const nextOffset=locationSuggestions.length;
+              const response=await fetch('/api/marketplace/shops/suggestions?type=locations&country='+encodeURIComponent(countryCode)+'&region='+encodeURIComponent(geoRegionCode)+'&geoCity='+encodeURIComponent(geoCity)+geoParams+'&q='+encodeURIComponent(city.trim())+'&limit=50&offset='+nextOffset,{cache:'no-store'});
+              if(!response.ok)throw new Error('Could not load more location results.');
+              const data=await response.json();
+              setLocationSuggestions(current=>[...current,...(Array.isArray(data.suggestions)?data.suggestions:[])]);
+              setLocationHasMore(Boolean(data.has_more));
+            }catch(error){
+              setLocationSuggestionError(error instanceof Error?error.message:'Could not load more location results.');
+            }finally{
+              setLocationLoadingMore(false);
+            }
+          }}>
             {locationLoading?<div role="status" style={{padding:'11px 13px',fontSize:12,color:'#667085'}}>Searching locations…</div>:null}
             {locationSuggestionError?<div role="alert" style={{padding:'11px 13px',fontSize:12,color:'#b42318'}}>{locationSuggestionError}</div>:null}
             {!locationLoading&&!locationSuggestionError&&locationSuggestions.length===0?<div style={{padding:'11px 13px',fontSize:12,color:'#667085'}}>No matching places found. Try a shorter spelling or add the town / district.</div>:null}
@@ -290,6 +310,8 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
                 item.country ? item.country+' (Country)' : null
               ].filter(Boolean).join(' · ')}</span>
             </button>)}
+            {locationLoadingMore?<div role="status" style={{padding:'10px 13px',fontSize:12,color:'#667085'}}>Loading more locations…</div>:null}
+            {!locationLoadingMore&&locationHasMore?<div style={{padding:'8px 13px',fontSize:11,color:'#667085'}}>Scroll down to load more results</div>:null}
           </div>:null}
         </div>
       </div>
