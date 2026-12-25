@@ -163,6 +163,8 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const type = url.searchParams.get('type');
   const q = (url.searchParams.get('q') || '').trim().slice(0, 100);
+  const resultOffset = Math.max(0, Math.min(5000, Number.parseInt(url.searchParams.get('offset') || '0', 10) || 0));
+  const resultPageSize = Math.max(10, Math.min(100, Number.parseInt(url.searchParams.get('limit') || '50', 10) || 50));
   const requestedCountry = (url.searchParams.get('country') || 'IN').trim().toUpperCase();
   const countryCode = /^[A-Z]{2}$/.test(requestedCountry) ? requestedCountry : 'IN';
   const requestedRegion = (url.searchParams.get('region') || '').trim().toUpperCase().slice(0, 12);
@@ -229,6 +231,8 @@ export async function GET(request: Request) {
       });
       const response = NextResponse.json({
         suggestions,
+        has_more: false,
+        next_offset: null,
         postal_code: q.length === 6 ? q : undefined,
         postal_code_prefix: q.length === 5 ? q : undefined,
         country_code: 'IN',
@@ -359,7 +363,7 @@ export async function GET(request: Request) {
                           CASE WHEN $2 <> '' AND regexp_replace(lower(state), '[^a-z0-9]+', '', 'g') = regexp_replace(lower($2), '[^a-z0-9]+', '', 'g') THEN 0 ELSE 1 END,
                           CASE WHEN $3 <> '' AND lower(district) LIKE '%' || lower($3) || '%' THEN 0 ELSE 1 END,
                           name
-                 LIMIT 30`,
+                 LIMIT 100`,
                 [target, effectiveGeoState, geoCity, nameQuery.includes(' ')]
               ).then((cachedOffices) => cachedOffices.rows.map((office: Record<string, unknown>) => {
                 const hierarchy = currentIndianPostalHierarchy(
@@ -568,7 +572,7 @@ export async function GET(request: Request) {
                           WHEN 'post_office' THEN 10 WHEN 'district' THEN 11 ELSE 12
                         END,
                         name
-               LIMIT 250`,
+               LIMIT 5000`,
               [fuzzySearchTerms, fuzzySearchTerms.map((term) => `${term}%`), contextQuery]
             )
           : db.query(
@@ -870,7 +874,8 @@ export async function GET(request: Request) {
           candidate.startsWith(prefix) && candidate.length > prefix.length
             ? candidate.codePointAt(prefix.length) ?? 0
             : 0;
-        if (isPostalOffice && postalStem === target) return [0, 0, 0];
+        // Prefer an exact canonical locality over a suffix-stripped post-office match.
+        if (isPostalOffice && postalStem === target) return [0, 0.15, 0];
         if (value === target) return [0, 0, 0];
         if (isPostalOffice && postalStem.startsWith(target)) {
           return [1, 0, nextCharacterRank(postalStem, target)];
@@ -1014,7 +1019,9 @@ export async function GET(request: Request) {
         ...unassignedRows,
       ];
       const response = NextResponse.json({
-        suggestions: rankedSuggestions.slice(0, 20),
+        suggestions: rankedSuggestions.slice(resultOffset, resultOffset + resultPageSize),
+        has_more: rankedSuggestions.length > resultOffset + resultPageSize,
+        next_offset: rankedSuggestions.length > resultOffset + resultPageSize ? resultOffset + resultPageSize : null,
       });
       response.headers.set(
         'Server-Timing',
