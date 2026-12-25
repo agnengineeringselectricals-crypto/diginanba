@@ -276,10 +276,31 @@ export async function GET(request: Request) {
       return NextResponse.json({ suggestions: result.rows });
     }
     if (type === 'locations') {
-      // Use the region resolved by the lightweight geo endpoint. Avoid a
-      // second, potentially expensive nearest-post-office scan before autocomplete.
-      const visitorGeoDistrict = '';
-      const effectiveGeoState = geoState;
+      // Keep GPS relevance, but resolve it concurrently with autocomplete queries.
+      // The GiST geography index makes nearest-post-office lookup bounded and fast.
+      let visitorGeoDistrict = '';
+      let visitorGeoState = '';
+      let effectiveGeoState = geoState;
+      const gpsContextPromise: Promise<{ district_name?: string | null; state_name?: string | null } | null> =
+        countryCode === 'IN' && geoLatitude !== null && geoLongitude !== null
+          ? db.query(
+              `SELECT s.district AS district_name, s.state AS state_name
+               FROM (
+                 SELECT id
+                 FROM public.marketplace_locations
+                 WHERE country_code = 'IN'
+                   AND location_type = 'post_office'
+                   AND geom IS NOT NULL
+                 ORDER BY geom <-> ST_SetSRID(ST_MakePoint($2, $1), 4326)::geography
+                 LIMIT 1
+               ) nearest
+               JOIN public.marketplace_location_search s ON s.location_id = nearest.id`,
+              [geoLatitude, geoLongitude]
+            ).then((result) => result.rows[0] || null).catch((error) => {
+              console.warn('GPS district lookup skipped', error);
+              return null;
+            })
+          : Promise.resolve(null);
 
       const normalized = q.toLocaleLowerCase('en-IN').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
       const commaParts = normalized.split(',').map((part) => part.trim()).filter(Boolean);
@@ -320,8 +341,15 @@ export async function GET(request: Request) {
                         postal_code AS pincode, NULL::text AS block_name
                  FROM public.marketplace_location_search
                  WHERE country_code = 'IN' AND location_type = 'post_office'
-                   AND (normalized_name = $1 OR normalized_name LIKE $1 || '%'
-                     OR normalized_name LIKE '%' || $1 || '%' OR normalized_name % $1)
+                   AND (
+                     normalized_name = $1
+                     OR normalized_name LIKE $1 || '%'
+                     OR (
+                       NOT $4
+                       AND normalized_name % $1
+                       AND similarity(normalized_name, $1) >= 0.42
+                     )
+                   )
                  ORDER BY CASE WHEN normalized_name = $1 THEN 0
                                WHEN normalized_name LIKE $1 || '%' THEN 1
                                WHEN normalized_name LIKE '%' || $1 || '%' THEN 2
@@ -332,7 +360,7 @@ export async function GET(request: Request) {
                           CASE WHEN $3 <> '' AND lower(district) LIKE '%' || lower($3) || '%' THEN 0 ELSE 1 END,
                           name
                  LIMIT 30`,
-                [target, effectiveGeoState, geoCity]
+                [target, effectiveGeoState, geoCity, nameQuery.includes(' ')]
               ).then((cachedOffices) => cachedOffices.rows.map((office: Record<string, unknown>) => {
                 const hierarchy = currentIndianPostalHierarchy(
                   office.office_name, office.pincode, office.district_name
@@ -432,7 +460,7 @@ export async function GET(request: Request) {
           region: item.region,
         }));
       const databaseQueriesStartedAt = performance.now();
-      const [shopLocationResult, geographicResult, postalNameRows] = await Promise.all([
+      const [shopLocationResult, geographicResult, postalNameRows, gpsContext] = await Promise.all([
         db.query(
           `WITH location_values AS (
              SELECT city AS value, 'City / town' AS kind, city, district, region FROM marketplace_businesses WHERE business_type='shop' AND listing_status='published'
@@ -655,7 +683,11 @@ export async function GET(request: Request) {
           [canonicalQuery, countryCode, contextQuery]
         ),
         postalNamePromise,
+        gpsContextPromise,
       ]);
+      visitorGeoDistrict = String(gpsContext?.district_name || '');
+      visitorGeoState = String(gpsContext?.state_name || '');
+      effectiveGeoState = visitorGeoState || geoState;
       const databaseQueriesDuration = performance.now() - databaseQueriesStartedAt;
       // Run bounded typo-tolerant matching for every location query once it
       // is long enough to be meaningful. This runs alongside prefix matching,
