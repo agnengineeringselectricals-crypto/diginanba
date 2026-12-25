@@ -937,9 +937,12 @@ export async function GET(request: Request) {
           if (kind.includes('post office')) return 1;
           return 2;
         };
+        const canonicalCityPriority = (item: Record<string, unknown>) =>
+          String(item.kind || '').toLocaleLowerCase('en-IN').includes('city') ? 0 : 1;
         const nextCharacterOrder = matchScore(leftItem)[2] - matchScore(rightItem)[2];
         return districtOrder(leftItem) - districtOrder(rightItem)
           || stateOrder(leftItem) - stateOrder(rightItem)
+          || canonicalCityPriority(leftItem) - canonicalCityPriority(rightItem)
           || nextCharacterOrder
           || entityPriority(leftItem) - entityPriority(rightItem)
           || distanceKm(leftItem) - distanceKm(rightItem);
