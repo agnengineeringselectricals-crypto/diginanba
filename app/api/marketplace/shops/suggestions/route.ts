@@ -189,12 +189,14 @@ export async function GET(request: Request) {
   if (type === 'locations' && countryCode === 'IN' && /^\d{5,6}$/.test(q)) {
     try {
       const postalResult = await db.query(
-        `SELECT office_name, office_type, district_name, state_name,
-                pincode, division_name
-         FROM location_test.india_postal_offices
-         WHERE pincode LIKE $1 || '%'
-         ORDER BY CASE WHEN pincode = $1 THEN 0 ELSE 1 END,
-                  state_name, district_name, office_name
+        `SELECT name AS office_name, CASE WHEN normalized_name ~ 'bo$' THEN 'BO' WHEN normalized_name ~ 'so$' THEN 'SO' WHEN normalized_name ~ 'ho$' THEN 'HO' WHEN normalized_name ~ 'mdg$' THEN 'MDG' ELSE NULL END AS office_type,
+                district AS district_name, state AS state_name,
+                postal_code AS pincode, NULL::text AS division_name
+         FROM public.marketplace_location_search
+         WHERE country_code = 'IN' AND location_type = 'post_office'
+           AND postal_code LIKE $1 || '%'
+         ORDER BY CASE WHEN postal_code = $1 THEN 0 ELSE 1 END,
+                  state, district, name
          LIMIT 60`,
         [q]
       );
@@ -282,9 +284,10 @@ export async function GET(request: Request) {
       if (countryCode === 'IN' && geoLatitude !== null && geoLongitude !== null) {
         try {
           const nearestOffice = await db.query(
-            `SELECT district_name, state_name
-             FROM location_test.india_postal_offices
-             WHERE latitude IS NOT NULL AND longitude IS NOT NULL
+            `SELECT district AS district_name, state AS state_name
+             FROM public.marketplace_location_search
+             WHERE country_code = 'IN' AND location_type = 'post_office'
+               AND latitude IS NOT NULL AND longitude IS NOT NULL
                AND latitude <> 0 AND longitude <> 0
                AND latitude BETWEEN $1 - 0.75 AND $1 + 0.75
                AND longitude BETWEEN $2 - 0.75 AND $2 + 0.75
@@ -337,22 +340,22 @@ export async function GET(request: Request) {
           ? (() => {
               const target = nameQuery.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '');
               return db.query(
-                `SELECT office_name, office_type, district_name, state_name,
-                        pincode, NULL::text AS block_name
-                 FROM location_test.india_postal_offices
-                 WHERE office_name_normalized = $1
-                    OR office_name_normalized LIKE $1 || '%'
-                    OR office_name_normalized LIKE '%' || $1 || '%'
-                    OR office_name_normalized % $1
-                 ORDER BY CASE WHEN office_name_normalized = $1 THEN 0
-                               WHEN office_name_normalized LIKE $1 || '%' THEN 1
-                               WHEN office_name_normalized LIKE '%' || $1 || '%' THEN 2
+                `SELECT name AS office_name, CASE WHEN normalized_name ~ 'bo$' THEN 'BO' WHEN normalized_name ~ 'so$' THEN 'SO' WHEN normalized_name ~ 'ho$' THEN 'HO' WHEN normalized_name ~ 'mdg$' THEN 'MDG' ELSE NULL END AS office_type,
+                        district AS district_name, state AS state_name,
+                        postal_code AS pincode, NULL::text AS block_name
+                 FROM public.marketplace_location_search
+                 WHERE country_code = 'IN' AND location_type = 'post_office'
+                   AND (normalized_name = $1 OR normalized_name LIKE $1 || '%'
+                     OR normalized_name LIKE '%' || $1 || '%' OR normalized_name % $1)
+                 ORDER BY CASE WHEN normalized_name = $1 THEN 0
+                               WHEN normalized_name LIKE $1 || '%' THEN 1
+                               WHEN normalized_name LIKE '%' || $1 || '%' THEN 2
                                ELSE 3 END,
-                          GREATEST(similarity(office_name_normalized, $1),
-                                   word_similarity($1, office_name_normalized)) DESC,
-                          CASE WHEN $2 <> '' AND lower(state_name) = lower($2) THEN 0 ELSE 1 END,
-                          CASE WHEN $3 <> '' AND lower(district_name) LIKE '%' || lower($3) || '%' THEN 0 ELSE 1 END,
-                          office_name
+                          GREATEST(similarity(normalized_name, $1),
+                                   word_similarity($1, normalized_name)) DESC,
+                          CASE WHEN $2 <> '' AND regexp_replace(lower(state), '[^a-z0-9]+', '', 'g') = regexp_replace(lower($2), '[^a-z0-9]+', '', 'g') THEN 0 ELSE 1 END,
+                          CASE WHEN $3 <> '' AND lower(district) LIKE '%' || lower($3) || '%' THEN 0 ELSE 1 END,
+                          name
                  LIMIT 30`,
                 [target, effectiveGeoState, geoCity]
               ).then((cachedOffices) => cachedOffices.rows.map((office: Record<string, unknown>) => {
@@ -386,12 +389,16 @@ export async function GET(request: Request) {
         try {
           const targetName = nameQuery.toLocaleLowerCase('en-IN').replace(/[^a-z0-9]+/g, '');
           const cachedPostalContext = await db.query(
-            `SELECT office_name, office_type, district_name, state_name, pincode
-             FROM location_test.india_postal_offices
-             WHERE pincode = $1 AND ($2 = '' OR office_name_normalized = $2
-               OR office_name_normalized LIKE $2 || '%' OR office_name_normalized LIKE '%' || $2 || '%')
-             ORDER BY CASE WHEN office_name_normalized = $2 THEN 0
-                           WHEN office_name_normalized LIKE $2 || '%' THEN 1 ELSE 2 END, office_name
+            `SELECT name AS office_name, CASE WHEN normalized_name ~ 'bo$' THEN 'BO' WHEN normalized_name ~ 'so$' THEN 'SO' WHEN normalized_name ~ 'ho$' THEN 'HO' WHEN normalized_name ~ 'mdg$' THEN 'MDG' ELSE NULL END AS office_type,
+                    district AS district_name, state AS state_name,
+                    postal_code AS pincode
+             FROM public.marketplace_location_search
+             WHERE country_code = 'IN' AND location_type = 'post_office'
+               AND postal_code = $1
+               AND ($2 = '' OR normalized_name = $2
+                 OR normalized_name LIKE $2 || '%' OR normalized_name LIKE '%' || $2 || '%')
+             ORDER BY CASE WHEN normalized_name = $2 THEN 0
+                           WHEN normalized_name LIKE $2 || '%' THEN 1 ELSE 2 END, name
              LIMIT 30`,
             [postalContext, targetName]
           );
