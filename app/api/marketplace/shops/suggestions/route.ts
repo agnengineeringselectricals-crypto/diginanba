@@ -986,6 +986,7 @@ export async function GET(request: Request) {
       const response = NextResponse.json({
         suggestions: rankedSuggestions.slice(0, 20),
       });
+      response.headers.set('X-Location-Ranking-Debug', `gps-district=${visitorGeoDistrict || 'none'};gps-state=${visitorGeoState || 'none'};fallback-state=${geoState || 'none'}`);
       response.headers.set(
         'Server-Timing',
         `db;dur=${databaseQueriesDuration.toFixed(1)}, total;dur=${(performance.now() - requestStartedAt).toFixed(1)}`
