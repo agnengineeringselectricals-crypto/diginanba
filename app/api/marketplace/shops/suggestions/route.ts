@@ -428,7 +428,7 @@ export async function GET(request: Request) {
       // Common exonyms, historic names and regional nicknames. These map
       // search terms to canonical directory names without changing stored data.
       const aliases: Record<string, string> = {
-        trichy: 'tiruchirappalli', tiruchy: 'tiruchirappalli', tiruchi: 'tiruchirappalli', tiruchirapalli: 'tiruchirappalli', tiruchirappally: 'tiruchirappalli',
+        trichy: 'tiruchirappalli', tiruchy: 'tiruchirappalli', tiruchi: 'tiruchirappalli', tiruchirap: 'tiruchirappalli', tiruchirapalli: 'tiruchirappalli', tiruchirappally: 'tiruchirappalli',
         kovai: 'coimbatore', koyamuthur: 'coimbatore',
         nellai: 'tirunelveli', tanjore: 'thanjavur',
         tuticorin: 'thoothukudi', kayalpatnam: 'thoothukudi',
@@ -895,8 +895,20 @@ export async function GET(request: Request) {
         return 6371 * 2 * Math.atan2(Math.sqrt(aValue), Math.sqrt(1 - aValue));
       };
       const bestFirst = [...candidates].sort((a, b) => {
-        const matchOrder = compareMatch(a as Record<string, unknown>, b as Record<string, unknown>);
+        const leftItem = a as Record<string, unknown>;
+        const rightItem = b as Record<string, unknown>;
+        const matchOrder = compareMatch(leftItem, rightItem);
         if (matchOrder !== 0) return matchOrder;
+        // When a query resolves to a canonical city, show the city entity before
+        // its post offices; GPS then breaks ties within the same entity class.
+        const entityPriority = (item: Record<string, unknown>) => {
+          const kind = String(item.kind || '').toLocaleLowerCase('en-IN');
+          if (kind.includes('city')) return 0;
+          if (kind.includes('post office')) return 1;
+          return 2;
+        };
+        const entityOrder = entityPriority(leftItem) - entityPriority(rightItem);
+        if (entityOrder !== 0) return entityOrder;
         const districtOrder = (item: Record<string, unknown>) =>
           visitorGeoDistrict && normalize(item.district || item.district_name) === normalize(visitorGeoDistrict) ? 0 : 1;
         const stateOrder = (item: Record<string, unknown>) =>
