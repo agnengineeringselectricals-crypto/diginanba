@@ -340,23 +340,18 @@ export async function GET(request: Request) {
                 `SELECT office_name, office_type, district_name, state_name,
                         pincode, NULL::text AS block_name
                  FROM location_test.india_postal_offices
-                 WHERE ($2 = '' OR lower(state_name) = lower($2))
-                   AND (
-                     office_name_normalized = $1
-                     OR office_name_normalized LIKE $1 || '%'
-                     OR office_name_normalized LIKE '%' || $1 || '%'
-                     OR office_name_normalized % $1
-                   )
-                 ORDER BY CASE
-                            WHEN $3 <> '' AND lower(district_name) LIKE '%' || lower($3) || '%' THEN 0
-                            ELSE 1
-                          END,
-                          CASE WHEN office_name_normalized = $1 THEN 0
+                 WHERE office_name_normalized = $1
+                    OR office_name_normalized LIKE $1 || '%'
+                    OR office_name_normalized LIKE '%' || $1 || '%'
+                    OR office_name_normalized % $1
+                 ORDER BY CASE WHEN office_name_normalized = $1 THEN 0
                                WHEN office_name_normalized LIKE $1 || '%' THEN 1
                                WHEN office_name_normalized LIKE '%' || $1 || '%' THEN 2
                                ELSE 3 END,
                           GREATEST(similarity(office_name_normalized, $1),
                                    word_similarity($1, office_name_normalized)) DESC,
+                          CASE WHEN $2 <> '' AND lower(state_name) = lower($2) THEN 0 ELSE 1 END,
+                          CASE WHEN $3 <> '' AND lower(district_name) LIKE '%' || lower($3) || '%' THEN 0 ELSE 1 END,
                           office_name
                  LIMIT 30`,
                 [target, effectiveGeoState, geoCity]
@@ -943,9 +938,11 @@ export async function GET(request: Request) {
                           WHEN habitation_name_normalized LIKE ANY($2::text[]) THEN 1
                           ELSE 2
                         END,
+                        CASE WHEN $3 <> '' AND lower(state_name) = lower($3) THEN 0 ELSE 1 END,
+                        CASE WHEN $4 <> '' AND lower(district_name) = lower($4) THEN 0 ELSE 1 END,
                         habitation_name
                LIMIT 30`,
-              [fuzzySearchTerms, fuzzySearchTerms.map((term) => `${term}%`)]
+              [fuzzySearchTerms, fuzzySearchTerms.map((term) => `${term}%`), effectiveGeoState, visitorGeoDistrict]
             )
           : Promise.resolve({ rows: [] }),
         postalNamePromise,
