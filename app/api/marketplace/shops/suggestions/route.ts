@@ -1086,7 +1086,15 @@ export async function GET(request: Request) {
       // is part of its identity; name + type alone incorrectly collapsed every
       // "Sai Nagar" into a single suggestion.
       const locationKey = (item: Record<string, unknown>) => [
-        item.value, item.state || item.region, item.district, item.country_code || countryCode,
+        item.value,
+        item.kind,
+        item.state || item.state_name || item.region,
+        item.district || item.district_name,
+        item.city || item.city_name,
+        item.town || item.town_name || item.subdistrict || item.subdistrict_name || item.block || item.block_name,
+        item.village || item.village_name || item.parent_village_name,
+        item.postal_code,
+        item.country_code || countryCode,
       ].map((part) => String(part || '').trim().toLocaleLowerCase('en-IN')).join('|');
       for (const item of orderedGeography) {
         const key = locationKey(item as Record<string, unknown>);
@@ -1168,9 +1176,12 @@ export async function GET(request: Request) {
         };
         const leftScore = score(a as Record<string, unknown>);
         const rightScore = score(b as Record<string, unknown>);
-        // Keep the visitor's district/state ahead of similarly named matches
-        // elsewhere in India, even when the remote result is an exact spelling
-        // and the local result is a fuzzy spelling.
+        // Match quality is the primary signal: an exact or strong spelling
+        // match anywhere must not be hidden by a weak fuzzy hit in the visitor's
+        // GPS district. Geographic context then breaks ties between similarly
+        // relevant candidates.
+        if (leftScore[0] !== rightScore[0]) return leftScore[0] - rightScore[0];
+        if (leftScore[1] !== rightScore[1]) return leftScore[1] - rightScore[1];
         const leftGeo = geoRank(a as Record<string, unknown>);
         const rightGeo = geoRank(b as Record<string, unknown>);
         if (leftGeo !== rightGeo) return leftGeo - rightGeo;
@@ -1190,8 +1201,6 @@ export async function GET(request: Request) {
         const rightDistance = distanceKm(b as Record<string, unknown>);
         if (Number.isFinite(leftDistance) && Number.isFinite(rightDistance)
             && Math.abs(leftDistance - rightDistance) > 2) return leftDistance - rightDistance;
-        if (leftScore[0] !== rightScore[0]) return leftScore[0] - rightScore[0];
-        if (leftScore[1] !== rightScore[1]) return leftScore[1] - rightScore[1];
         const leftContext = Number((a as Record<string, unknown>).context_rank ?? 1);
         const rightContext = Number((b as Record<string, unknown>).context_rank ?? 1);
         if (leftContext !== rightContext) return leftContext - rightContext;
