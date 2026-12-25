@@ -944,11 +944,18 @@ export async function GET(request: Request) {
         };
         const canonicalCityPriority = (item: Record<string, unknown>) =>
           String(item.kind || '').toLocaleLowerCase('en-IN').includes('city') ? 0 : 1;
-        const nextCharacterOrder = matchScore(leftItem)[2] - matchScore(rightItem)[2];
+        // Within the same match-strength and GPS bucket, sort the complete
+        // matched names alphabetically. Comparing only the next character
+        // produced unstable ordering for longer prefix groups.
+        const alphabeticalOrder = normalize(leftItem.value).localeCompare(
+          normalize(rightItem.value),
+          'en-IN',
+          { sensitivity: 'base', numeric: true }
+        );
         return districtOrder(leftItem) - districtOrder(rightItem)
           || stateOrder(leftItem) - stateOrder(rightItem)
+          || alphabeticalOrder
           || canonicalCityPriority(leftItem) - canonicalCityPriority(rightItem)
-          || nextCharacterOrder
           || entityPriority(leftItem) - entityPriority(rightItem)
           || distanceKm(leftItem) - distanceKm(rightItem);
       });
