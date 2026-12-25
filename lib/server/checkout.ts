@@ -18,10 +18,19 @@ export async function createPendingOrder(userId: string, market: 'US'|'UK'|'IN',
          JOIN product_editions pe ON pe.product_id=p.id AND pe.market_code=$2 AND pe.status='published'
          JOIN prices pr ON pr.product_edition_id=pe.id AND pr.valid_to IS NULL
          WHERE p.slug=$1 AND p.status='published' AND p.moderation_status IN ('not_required','approved')
+           AND EXISTS (
+             SELECT 1
+             FROM product_assets pa
+             WHERE pa.product_id = p.id
+               AND pa.product_edition_id = pe.id
+               AND pa.asset_kind = 'download'
+               AND pa.scan_status = 'clean'
+               AND NULLIF(BTRIM(pa.storage_key), '') IS NOT NULL
+           )
          LIMIT 1`,
         [line.slug, market]
       );
-      if (!r.rows[0]) throw new Error(`Product unavailable: ${line.slug}`);
+      if (!r.rows[0]) throw new Error(`Product unavailable or not ready for secure digital delivery: ${line.slug}`);
       values.push({
         editionId:r.rows[0].edition_id,
         productId:r.rows[0].product_id,
