@@ -864,12 +864,26 @@ export async function GET(request: Request) {
         const value = normalize(item.value);
         const isPostalOffice = String(item.kind || '').toLocaleLowerCase('en-IN').includes('post office');
         const postalStem = isPostalOffice ? value.replace(/\s+(b o|s o|h o|m d g)$/, '') : value;
+        // When several names share the typed prefix, prefer the candidate
+        // whose next character continues the user's spelling. For example,
+        // "thuvak" -> "thuvakkudi" (next char "k") before
+        // "thuvakudimalai" (next char "u").
+        const nextCharacterRank = (candidate: string, prefix: string) =>
+          candidate.startsWith(prefix) && candidate.length > prefix.length
+            ? candidate.codePointAt(prefix.length) ?? 0
+            : 0;
         if (isPostalOffice && postalStem === target) return [0, 0];
-        if (isPostalOffice && postalStem.startsWith(target)) return [1, 0];
         if (value === target) return [0, 0];
-        if (value.startsWith(target)) return [1, 0];
-        const compactValue = value.replace(/[^\\p{L}\\p{N}]+/gu, '');
-        if (compactTarget.length >= 5 && compactValue.startsWith(compactTarget)) return [1, 0];
+        if (isPostalOffice && postalStem.startsWith(target)) {
+          return [1, nextCharacterRank(postalStem, target)];
+        }
+        if (value.startsWith(target)) {
+          return [1, nextCharacterRank(value, target)];
+        }
+        const compactValue = value.replace(/[^\p{L}\p{N}]+/gu, '');
+        if (compactTarget.length >= 5 && compactValue.startsWith(compactTarget)) {
+          return [1, nextCharacterRank(compactValue, compactTarget)];
+        }
         const previous = Array.from({ length: value.length + 1 }, (_, i) => i);
         for (let i = 1; i <= target.length; i++) {
           let diagonal = previous[0];
