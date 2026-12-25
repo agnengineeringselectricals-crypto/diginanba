@@ -919,69 +919,70 @@ export async function GET(request: Request) {
       });
       const strongestMatch = bestFirst[0];
       const remaining = candidates.filter((item) => item !== strongestMatch);
-      const stateName = (item: Record<string, unknown>) =>
-        normalize(item.state || item.state_name || item.region);
-      const districtName = (item: Record<string, unknown>) =>
-        normalize(item.district || item.district_name);
-      const placeName = (item: Record<string, unknown>) =>
-        normalize(item.value);
-      const compareAlpha = (left: string, right: string) =>
-        left.localeCompare(right, 'en-IN', { sensitivity: 'base', numeric: true });
+      const rawState = (item: Record<string, unknown>) =>
+        String(item.state || item.state_name || item.region || '').trim();
+      const rawDistrict = (item: Record<string, unknown>) =>
+        String(item.district || item.district_name || '').trim();
+      const rawPlace = (item: Record<string, unknown>) =>
+        String(item.value || '').trim();
+      const key = (value: string) => normalize(value);
+      const alpha = (a: string, b: string) =>
+        a.localeCompare(b, 'en-IN', { sensitivity: 'base', numeric: true });
+      const gpsStateKey = key(visitorGeoState || effectiveGeoState);
+      const gpsDistrictKey = key(visitorGeoDistrict);
+      const sameGpsDistrict = (item: Record<string, unknown>) =>
+        Boolean(gpsDistrictKey)
+        && key(rawDistrict(item)) === gpsDistrictKey
+        && (!gpsStateKey || !rawState(item) || key(rawState(item)) === gpsStateKey);
+      const sameGpsState = (item: Record<string, unknown>) =>
+        Boolean(gpsStateKey) && key(rawState(item)) === gpsStateKey;
+      const compareWithinDistrict = (a: Record<string, unknown>, b: Record<string, unknown>) =>
+        alpha(rawPlace(a), rawPlace(b))
+        || alpha(String(a.kind || ''), String(b.kind || ''));
 
-      // GPS establishes a geographic browsing order, never a search boundary:
-      // 1) visitor's district, 2) other districts in the visitor's state,
-      // 3) every other state/UT alphabetically, then district and place name.
-      // If district GPS is unavailable, the visitor's state is still preferred.
-      const gpsState = normalize(visitorGeoState || effectiveGeoState);
-      const gpsDistrict = normalize(visitorGeoDistrict);
-      const isGpsDistrict = (item: Record<string, unknown>) => {
-        const state = stateName(item);
-        return Boolean(gpsDistrict)
-          && districtName(item) === gpsDistrict
-          && (!gpsState || !state || state === gpsState);
-      };
-      const isGpsState = (item: Record<string, unknown>) =>
-        Boolean(gpsState) && stateName(item) === gpsState;
-
-      remaining.sort((a, b) => {
-        const left = a as Record<string, unknown>;
-        const right = b as Record<string, unknown>;
-
-        const districtPriority =
-          Number(!isGpsDistrict(left)) - Number(!isGpsDistrict(right));
-        if (districtPriority !== 0) return districtPriority;
-
-        const statePriority =
-          Number(!isGpsState(left)) - Number(!isGpsState(right));
-        if (statePriority !== 0) return statePriority;
-
-        // Outside the visitor's state, order states/UTs alphabetically.
-        const leftState = stateName(left);
-        const rightState = stateName(right);
-        const stateOrder = compareAlpha(leftState, rightState);
-        if (stateOrder !== 0) return stateOrder;
-
-        // Within each state, keep districts together alphabetically, then
-        // sort the actual place names alphabetically within each district.
-        const districtOrder = compareAlpha(districtName(left), districtName(right));
-        if (districtOrder !== 0) return districtOrder;
-
-        const nameOrder = compareAlpha(placeName(left), placeName(right));
-        if (nameOrder !== 0) return nameOrder;
-
-        return compareAlpha(
-          String(left.kind || ''),
-          String(right.kind || '')
-        );
-      });
-
-      // Do not apply arbitrary per-state quotas: they can break the user's
-      // GPS-district -> same-state districts -> other states hierarchy.
-      // The first strongest text match remains first; the next 19 follow
-      // the geographic/alphabetical order above. GPS never removes candidates.
-      const rankedSuggestions = strongestMatch
-        ? [strongestMatch, ...remaining]
-        : remaining;
+      // Build explicit geographic groups instead of relying on a single
+      // multi-field comparator: GPS district, rest of GPS state, then each
+      // other state/UT alphabetically. Within every state, district and place
+      // names are alphabetical. GPS is a preference only, never a filter.
+      const gpsDistrictRows = remaining
+        .filter((item) => sameGpsDistrict(item as Record<string, unknown>))
+        .sort((a, b) => compareWithinDistrict(a as Record<string, unknown>, b as Record<string, unknown>));
+      const gpsStateRows = remaining
+        .filter((item) => !sameGpsDistrict(item as Record<string, unknown>) && sameGpsState(item as Record<string, unknown>))
+        .sort((a, b) => alpha(rawDistrict(a as Record<string, unknown>), rawDistrict(b as Record<string, unknown>))
+          || compareWithinDistrict(a as Record<string, unknown>, b as Record<string, unknown>));
+      const otherRows = remaining.filter((item) =>
+        !sameGpsDistrict(item as Record<string, unknown>) && !sameGpsState(item as Record<string, unknown>)
+      );
+      const stateBuckets = new Map<string, typeof remaining>();
+      const unassignedRows: typeof remaining = [];
+      for (const item of otherRows) {
+        const state = rawState(item as Record<string, unknown>);
+        if (!state) {
+          unassignedRows.push(item);
+          continue;
+        }
+        const bucket = stateBuckets.get(state) || [];
+        bucket.push(item);
+        stateBuckets.set(state, bucket);
+      }
+      const otherStateRows = Array.from(stateBuckets.entries())
+        .sort(([left], [right]) => alpha(left, right))
+        .flatMap(([, rows]) => rows.sort((a, b) =>
+          alpha(rawDistrict(a as Record<string, unknown>), rawDistrict(b as Record<string, unknown>))
+          || compareWithinDistrict(a as Record<string, unknown>, b as Record<string, unknown>)
+        ));
+      unassignedRows.sort((a, b) =>
+        alpha(rawDistrict(a as Record<string, unknown>), rawDistrict(b as Record<string, unknown>))
+        || compareWithinDistrict(a as Record<string, unknown>, b as Record<string, unknown>)
+      );
+      const rankedSuggestions = [
+        ...(strongestMatch ? [strongestMatch] : []),
+        ...gpsDistrictRows,
+        ...gpsStateRows,
+        ...otherStateRows,
+        ...unassignedRows,
+      ];
       const response = NextResponse.json({
         suggestions: rankedSuggestions.slice(0, 20),
       });
