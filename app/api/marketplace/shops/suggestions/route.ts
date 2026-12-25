@@ -921,56 +921,67 @@ export async function GET(request: Request) {
       const remaining = candidates.filter((item) => item !== strongestMatch);
       const stateName = (item: Record<string, unknown>) =>
         normalize(item.state || item.state_name || item.region);
-      const stateGroupRank = (item: Record<string, unknown>) =>
-        stateName(item) === 'tamil nadu' ? 0 : 1;
+      const districtName = (item: Record<string, unknown>) =>
+        normalize(item.district || item.district_name);
+      const placeName = (item: Record<string, unknown>) =>
+        normalize(item.value);
+      const compareAlpha = (left: string, right: string) =>
+        left.localeCompare(right, 'en-IN', { sensitivity: 'base', numeric: true });
+
+      // GPS establishes a geographic browsing order, never a search boundary:
+      // 1) visitor's district, 2) other districts in the visitor's state,
+      // 3) every other state/UT alphabetically, then district and place name.
+      // If district GPS is unavailable, the visitor's state is still preferred.
+      const gpsState = normalize(visitorGeoState || effectiveGeoState);
+      const gpsDistrict = normalize(visitorGeoDistrict);
+      const isGpsDistrict = (item: Record<string, unknown>) => {
+        const state = stateName(item);
+        return Boolean(gpsDistrict)
+          && districtName(item) === gpsDistrict
+          && (!gpsState || !state || state === gpsState);
+      };
+      const isGpsState = (item: Record<string, unknown>) =>
+        Boolean(gpsState) && stateName(item) === gpsState;
+
       remaining.sort((a, b) => {
         const left = a as Record<string, unknown>;
         const right = b as Record<string, unknown>;
-        const groupOrder = stateGroupRank(left) - stateGroupRank(right);
-        if (groupOrder !== 0) return groupOrder;
-        const stateOrder = stateName(left).localeCompare(stateName(right), 'en-IN');
+
+        const districtPriority =
+          Number(!isGpsDistrict(left)) - Number(!isGpsDistrict(right));
+        if (districtPriority !== 0) return districtPriority;
+
+        const statePriority =
+          Number(!isGpsState(left)) - Number(!isGpsState(right));
+        if (statePriority !== 0) return statePriority;
+
+        // Outside the visitor's state, order states/UTs alphabetically.
+        const leftState = stateName(left);
+        const rightState = stateName(right);
+        const stateOrder = compareAlpha(leftState, rightState);
         if (stateOrder !== 0) return stateOrder;
-        const nameOrder = normalize(left.value).localeCompare(normalize(right.value), 'en-IN');
+
+        // Within each state, keep districts together alphabetically, then
+        // sort the actual place names alphabetically within each district.
+        const districtOrder = compareAlpha(districtName(left), districtName(right));
+        if (districtOrder !== 0) return districtOrder;
+
+        const nameOrder = compareAlpha(placeName(left), placeName(right));
         if (nameOrder !== 0) return nameOrder;
-        return normalize(left.district || left.district_name)
-          .localeCompare(normalize(right.district || right.district_name), 'en-IN');
+
+        return compareAlpha(
+          String(left.kind || ''),
+          String(right.kind || '')
+        );
       });
 
-      // GPS never filters the national result set. When a query has matches
-      // in multiple states, cap each state's initial contribution so a large
-      // state (often Tamil Nadu for South-Indian prefixes) cannot occupy all
-      // 20 suggestions. Keep Tamil Nadu first, then other states/UTs in
-      // alphabetical order. If only one state matches, show its full ranking.
-      const matchedStates = new Set(candidates
-        .map((item) => stateName(item as Record<string, unknown>))
-        .filter(Boolean));
-      const hasMultipleStates = matchedStates.size > 1;
-      const maxInitialPerState = 3;
-      const stateCounts = new Map<string, number>();
-      if (strongestMatch) {
-        const strongestState = stateName(strongestMatch as Record<string, unknown>);
-        if (strongestState) stateCounts.set(strongestState, 1);
-      }
-      const diverseRemaining: typeof remaining = [];
-      const deferredRemaining: typeof remaining = [];
-      for (const item of remaining) {
-        const state = stateName(item as Record<string, unknown>);
-        if (!hasMultipleStates || !state || (stateCounts.get(state) || 0) < maxInitialPerState) {
-          diverseRemaining.push(item);
-          if (state) stateCounts.set(state, (stateCounts.get(state) || 0) + 1);
-        } else {
-          deferredRemaining.push(item);
-        }
-      }
-      // Use spare slots when the nationwide candidate pool has fewer than
-      // 20 results after state balancing.
-      const selectedRemaining = [
-        ...diverseRemaining,
-        ...deferredRemaining.slice(0, Math.max(0, 19 - diverseRemaining.length)),
-      ];
+      // Do not apply arbitrary per-state quotas: they can break the user's
+      // GPS-district -> same-state districts -> other states hierarchy.
+      // The first strongest text match remains first; the next 19 follow
+      // the geographic/alphabetical order above. GPS never removes candidates.
       const rankedSuggestions = strongestMatch
-        ? [strongestMatch, ...selectedRemaining]
-        : selectedRemaining;
+        ? [strongestMatch, ...remaining]
+        : remaining;
       const response = NextResponse.json({
         suggestions: rankedSuggestions.slice(0, 20),
       });
