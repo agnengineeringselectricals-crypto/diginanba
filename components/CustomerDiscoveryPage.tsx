@@ -99,7 +99,6 @@ export default function CustomerDiscoveryPage({ kind, title, intro, categories }
           ))}
         </div>
       </section>
-      <p style={{ marginTop: 30, color: '#667085', fontSize: 12, lineHeight: 1.55 }}>This section is designed around what you need to find: a shop, service provider, qualified professional, healthcare provider or job opportunity. You do not need to own a business or offer a service to use it.</p>
     </main>
   );
 }
