@@ -148,7 +148,7 @@ export default function CustomerDiscoveryPage({ kind, title, intro, categories }
             </> : <>
               <strong>{kind === 'services' ? 'Service not found? Help add the service provider.' : kind === 'professionals' ? 'Professional not found? Help add the professional.' : 'Healthcare provider not found? Help add the provider.'}</strong>
               <div style={{ marginTop: 12 }}>
-                <button type="button" onClick={() => setShowAddForm(v => !v)} style={{ border: 0, borderRadius: 999, padding: '10px 17px', background: '#263c91', color: '#fff', fontWeight: 750, cursor: 'pointer' }}>{showAddForm ? 'Close' : kind === 'services' ? 'Add Missing Service' : kind === 'professionals' ? 'Add Missing Professional' : 'Add Missing Healthcare Provider'}</button>
+                <button type="button" onClick={() => setShowAddForm(v => !v)} style={{ border: 0, borderRadius: 999, padding: '10px 17px', background: '#263c91', color: '#fff', fontWeight: 750, cursor: 'pointer' }}>{showAddForm ? 'Close' : kind === 'services' ? 'Add Service' : kind === 'professionals' ? 'Add Missing Professional' : 'Add Missing Healthcare Provider'}</button>
               </div>
               {showAddForm && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,210px),1fr))', gap: 10, marginTop: 14 }}>
                 <input aria-label={kind === 'services' ? 'Service provider name' : kind === 'professionals' ? 'Professional name' : 'Healthcare provider or clinic name'} style={inputStyle} value={addName} onChange={e => setAddName(e.target.value)} placeholder={kind === 'services' ? 'Service provider name' : kind === 'professionals' ? 'Professional name' : 'Healthcare provider or clinic name'} />
