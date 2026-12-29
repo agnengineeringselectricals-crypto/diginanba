@@ -31,8 +31,8 @@ export async function POST(request: Request) {
   try {
     await client.query('BEGIN');
     const profile = await client.query(`
-      INSERT INTO candidate_profiles(user_id,full_name,headline,preferred_roles,city,country_code,profile_status,profile_visibility)
-      VALUES($1,$2,$3,CASE WHEN $4='' THEN '{}'::text[] ELSE ARRAY[$4] END,$5,'IN','active','private')
+      INSERT INTO candidate_profiles(user_id,full_name,headline,preferred_roles,city,profile_status,profile_visibility)
+      VALUES($1,$2,$3,CASE WHEN $4='' THEN '{}'::text[] ELSE ARRAY[$4] END,$5,'active','private')
       ON CONFLICT(user_id) DO UPDATE SET full_name=EXCLUDED.full_name,
         headline=COALESCE(NULLIF(EXCLUDED.headline,''),candidate_profiles.headline),
         preferred_roles=CASE WHEN $4='' THEN candidate_profiles.preferred_roles ELSE ARRAY[$4] END,
