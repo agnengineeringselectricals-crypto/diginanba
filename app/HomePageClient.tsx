@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { signOut, useSession } from 'next-auth/react';
 import type { CatalogProduct } from '@/lib/catalog';
 import type { Market } from '@/lib/market';
@@ -96,6 +96,7 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
   const [customNavItems, setCustomNavItems] = useState<Array<{ key: string; label: string }>>([]);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [menuSettingsOpen, setMenuSettingsOpen] = useState(false);
+  const menuSettingsRef = useRef<HTMLDivElement>(null);
   const [menuSettingsReady, setMenuSettingsReady] = useState(false);
   const navItems = [
     { href: `/explore?market=${market}`, key: '/explore', label: 'My Digital Products' },
@@ -107,6 +108,24 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
     { href: '/career', key: '/career', label: 'My Career' },
   ];
   const allNavItems = [...navItems, ...customNavItems.map((item) => ({ ...item, href: `/explore?market=${market}&q=${encodeURIComponent(item.label)}` }))];
+
+  useEffect(() => {
+    if (!menuSettingsOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !menuSettingsRef.current?.contains(event.target)) {
+        setMenuSettingsOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuSettingsOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [menuSettingsOpen]);
 
   useEffect(() => {
     try {
@@ -291,7 +310,7 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
         <div style={{display:'flex',alignItems:'center',gap:8,flex:'1 1 auto',minWidth:0,overflowX:'auto',padding:'3px 0'}}>
           {allNavItems.filter((item) => selectedNavKeys.includes(item.key)).map((item) => <Link key={item.key} href={item.href} style={{display:'inline-flex',alignItems:'center',flex:'0 0 auto',padding:'9px 12px',border:'1px solid #e1e6ef',borderRadius:9,background:'#fff',color:'#172033',textDecoration:'none',fontSize:13,fontWeight:650,whiteSpace:'nowrap'}}>{item.label}</Link>)}
         </div>
-        <div style={{position:'relative',flex:'0 0 auto'}}>
+        <div ref={menuSettingsRef} style={{position:'relative',flex:'0 0 auto'}}>
           <button type="button" onClick={() => setMenuSettingsOpen((open) => !open)} aria-expanded={menuSettingsOpen} style={{display:'inline-flex',alignItems:'center',gap:8,border:'1px solid #d8deea',borderRadius:10,background:'#fff',color:'#172033',padding:'10px 14px',font:'inherit',fontSize:14,fontWeight:750,cursor:'pointer',whiteSpace:'nowrap'}}>☰ My Menu ▾</button>
           {menuSettingsOpen && <div aria-label="Customise category menu" style={{position:'absolute',right:0,top:'calc(100% + 8px)',zIndex:1200,width:310,maxHeight:'min(75vh,520px)',overflowY:'auto',padding:14,background:'#fff',border:'1px solid #e0e5ee',borderRadius:14,boxShadow:'0 14px 32px rgba(20,30,60,.18)',color:'#172033'}}>
             <strong style={{display:'block',fontSize:15,marginBottom:5}}>Choose your menu items</strong>
