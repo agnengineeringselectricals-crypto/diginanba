@@ -19,6 +19,10 @@ export default function CustomerDiscoveryPage({ kind, title, intro, categories }
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState('');
   const [actionMessage, setActionMessage] = useState('');
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [addName, setAddName] = useState('');
+  const [addType, setAddType] = useState('');
+  const [addPhone, setAddPhone] = useState('');
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -38,6 +42,21 @@ export default function CustomerDiscoveryPage({ kind, title, intro, categories }
       .finally(() => { if (!cancelled) { setLoading(false); setSearched(true); } });
     return () => { cancelled = true; };
   }, [kind, query, category, city]);
+
+  function sendMissingListingInvite(channel: 'whatsapp' | 'sms') {
+    const name = addName.trim();
+    const phone = addPhone.replace(/[^0-9+]/g, '');
+    if (!name || !addType || !phone || phone.replace(/\\D/g, '').length < 7) {
+      setActionMessage('Enter the name, select a category and provide a valid phone number.');
+      return;
+    }
+    const digits = phone.replace(/\\D/g, '');
+    const message = `Hello! I am looking for ${name} (${addType}) on DigiNanba, but could not find it listed. Please join DigiNanba so customers can discover and contact you: https://www.diginanba.com/signup`;
+    const encoded = encodeURIComponent(message);
+    if (channel === 'whatsapp') window.open('https://wa.me/' + digits + '?text=' + encoded, '_blank', 'noopener,noreferrer');
+    else window.location.href = 'sms:' + digits + '?body=' + encoded;
+    setActionMessage(channel === 'whatsapp' ? 'WhatsApp opened with your invitation ready to send.' : 'Your messaging app is opening with the invitation ready to send.');
+  }
 
   async function applyForJob(jobPostId: string) {
     setActionMessage('');
@@ -77,8 +96,22 @@ export default function CustomerDiscoveryPage({ kind, title, intro, categories }
         {error ? <p role="alert" style={{ color: '#b42318' }}>{error}</p> : null}
         {!loading && searched && items.length === 0 && (
           <div style={{ marginTop: 14, padding: 22, border: '1px dashed #cbd5e1', borderRadius: 16, background: '#f8fafc' }}>
-            <strong>No verified listings found for this search yet.</strong>
-            <p style={{ margin: '7px 0 0', color: '#667085', lineHeight: 1.55 }}>Try another category or nearby area. DigiNanba will show shops and providers here as verified listings become available.</p>
+            <strong>No listings found. Know the person or business you are looking for?</strong>
+            <div style={{ marginTop: 12 }}>
+              <button type="button" onClick={() => setShowAddForm(v => !v)} style={{ border: 0, borderRadius: 999, padding: '10px 17px', background: '#263c91', color: '#fff', fontWeight: 750, cursor: 'pointer' }}>{showAddForm ? 'Close' : 'Add missing listing'}</button>
+            </div>
+            {showAddForm && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,210px),1fr))', gap: 10, marginTop: 14 }}>
+              <input aria-label="Name of person or business" style={inputStyle} value={addName} onChange={e => setAddName(e.target.value)} placeholder="Person or business name" />
+              <select aria-label="Select listing category" style={inputStyle} value={addType} onChange={e => setAddType(e.target.value)}>
+                <option value="">Select category / type</option>
+                {categories.map(item => <option key={item} value={item}>{item}</option>)}
+              </select>
+              <input aria-label="WhatsApp or phone number" style={inputStyle} value={addPhone} onChange={e => setAddPhone(e.target.value)} placeholder="WhatsApp / phone number" inputMode="tel" />
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" onClick={() => sendMissingListingInvite('whatsapp')} style={{ border: 0, borderRadius: 999, padding: '11px 15px', background: '#16834a', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>Send WhatsApp</button>
+                <button type="button" onClick={() => sendMissingListingInvite('sms')} style={{ border: '1px solid #cbd5e1', borderRadius: 999, padding: '11px 15px', background: '#fff', color: '#172033', fontWeight: 700, cursor: 'pointer' }}>Send SMS</button>
+              </div>
+            </div>}
           </div>
         )}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,280px),1fr))', gap: 14, marginTop: 14 }}>
