@@ -17,7 +17,7 @@ export async function POST(request:Request){
  const uploads:{file:File;type:string}[]=[];
  for(const type of ['resume','salary_slip','education_certificate','experience_certificate'])for(const entry of form.getAll(type))if(entry instanceof File&&entry.size>0)uploads.push({file:entry,type});
  if(!fullName||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(dateOfBirth)||!nativePlace||!broughtUpPlace||!preferredRole)return NextResponse.json({error:'Complete the required personal details and preferred job role.'},{status:400});
- if(!education.length||education.some(x=>!x||!String(x.institution||'').trim()||!String(x.place||'').trim()||!String(x.toYear||'').trim()||!String(x.score||'').trim()))return NextResponse.json({error:'Complete each education entry with institution, place, completion year and marks/CGPA.'},{status:400});
+ if(!education.length||education.some((x:any)=>!x||!String(x.institution||'').trim()||!String(x.place||'').trim()||!String(x.toYear||'').trim()||!String(x.score||'').trim()))return NextResponse.json({error:'Complete each education entry with institution, place, completion year and marks/CGPA.'},{status:400});
  if(status==='experienced'&&(!Number(p.experienceYears)||!work.length))return NextResponse.json({error:'Enter experience duration and at least one employment record, or select Fresher.'},{status:400});
  if(!uploads.some(x=>x.type==='resume'))return NextResponse.json({error:'Upload your resume.'},{status:400});
  if(status==='experienced'&&uploads.filter(x=>x.type==='salary_slip').length!==3)return NextResponse.json({error:'Upload the last three months’ salary slips or certificates.'},{status:400});
