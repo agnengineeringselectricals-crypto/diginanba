@@ -219,7 +219,6 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
       </a>
     </div>
     <h1 style={{fontSize:'clamp(32px,5vw,46px)',lineHeight:1.1,margin:'0 0 10px'}}>My Shops</h1>
-    <p style={{maxWidth:760,color:'#667085',lineHeight:1.6,margin:'0 0 24px'}}>Find the shops you regularly visit, discover nearby stores and connect with shop owners.</p>
 
 
     <section id="favourite-shops" style={{marginBottom:28}}>
@@ -343,7 +342,6 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
         </article>)}
       </div>
     </section>
-    <p style={{margin:'18px 0 0',fontSize:10,color:'#98a2b3'}}>Location data: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" style={{color:'inherit'}}>OpenStreetMap contributors</a> · <a href="https://www.geonames.org/" target="_blank" rel="noreferrer" style={{color:'inherit'}}>GeoNames</a></p>
   </main>;
 }
 
