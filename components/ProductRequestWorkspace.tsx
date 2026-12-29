@@ -288,14 +288,6 @@ export default function ProductRequestWorkspace({ market }: { market: Market }) 
   }
 
   return <section className="dn-product-workspace" id="create-your-tool" aria-labelledby="dn-product-workspace-title">
-    <div className="dn-pw-heading">
-      <div>
-        <h2 className="dn-pw-brand-mantra" id="dn-product-workspace-title" aria-label="Discover, Create and Earn">
-          <span>Discover</span><span className="dn-pw-mantra-create">Create</span><span className="dn-pw-mantra-earn">and Earn</span>
-        </h2>
-      </div>
-      <div className="dn-pw-orbit" aria-hidden="true"><span>✦</span><i>✧</i><b>↗</b></div>
-    </div>
     <div className="dn-pw-builder dn-pw-search-first">
       <form className="dn-pw-search-toolbar" role="search" onSubmit={(event) => { event.preventDefault(); const term = productSearch.trim(); if (term) window.location.href = '/search?q=' + encodeURIComponent(term) + '&market=' + market; }}>
         <label className="dn-pw-field-full dn-pw-product-search-label">
