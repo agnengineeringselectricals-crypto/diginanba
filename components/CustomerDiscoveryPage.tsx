@@ -50,11 +50,11 @@ export default function CustomerDiscoveryPage({ kind, title, intro, categories }
   function sendMissingListingInvite(channel: 'whatsapp' | 'sms') {
     const name = addName.trim();
     const phone = addPhone.replace(/[^0-9+]/g, '');
-    if (!name || !addType || !phone || phone.replace(/\\D/g, '').length < 7) {
+    if (!name || !addType || !phone || phone.replace(/\D/g, '').length < 7) {
       setActionMessage('Enter the name, select a category and provide a valid phone number.');
       return;
     }
-    const digits = phone.replace(/\\D/g, '');
+    const digits = phone.replace(/\D/g, '');
     const message = `Hello! I am looking for ${name} (${addType}) on DigiNanba, but could not find it listed. Please join DigiNanba so customers can discover and contact you: https://www.diginanba.com/signup`;
     const encoded = encodeURIComponent(message);
     if (channel === 'whatsapp') window.open('https://wa.me/' + digits + '?text=' + encoded, '_blank', 'noopener,noreferrer');
