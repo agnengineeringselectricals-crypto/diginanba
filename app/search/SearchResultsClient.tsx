@@ -42,14 +42,29 @@ export default function SearchResultsClient({ initialQuery, market }: Props) {
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [categoryErrors, setCategoryErrors] = useState<Record<string, string>>({});
+  const [detectedCity, setDetectedCity] = useState('');
+  const [geoResolved, setGeoResolved] = useState(false);
   const term = initialQuery.trim();
-  const locationMatch = term.match(/^(.+?)\s+(?:in|near|around)\s+(.+)$/i);
-  const searchTerm = locationMatch ? locationMatch[1].trim() : term;
-  const searchCity = locationMatch ? locationMatch[2].trim() : '';
+  const nearMeIntent = /\\b(?:near|close to|around)\\s+me\\b|\\bnearby\\b/i.test(term);
+  const locationMatch = term.match(/^(.+?)\\s+(?:in|near|around)\\s+(.+)$/i);
+  const searchTerm = nearMeIntent
+    ? term.replace(/\\s+(?:near|close to|around)\\s+me\\b|\\s+nearby\\b/ig, '').trim()
+    : locationMatch ? locationMatch[1].trim() : term;
+  const searchCity = nearMeIntent ? detectedCity : locationMatch ? locationMatch[2].trim() : '';
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/marketplace/geo', { cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => { if (active) setDetectedCity(typeof data?.city === 'string' ? data.city : ''); })
+      .catch(() => { if (active) setDetectedCity(''); })
+      .finally(() => { if (active) setGeoResolved(true); });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     setQuery(term);
-    if (term.length < 2) { setResults({}); setSearched(false); return; }
+    if (term.length < 2 || (nearMeIntent && !geoResolved)) { setResults({}); setSearched(false); return; }
     let active = true;
     const controller = new AbortController();
     setLoading(true);
@@ -83,7 +98,7 @@ export default function SearchResultsClient({ initialQuery, market }: Props) {
       if (active) { setLoading(false); setSearched(true); }
     });
     return () => { active = false; controller.abort(); };
-  }, [initialQuery, market]);
+  }, [initialQuery, market, detectedCity, geoResolved]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -107,6 +122,8 @@ export default function SearchResultsClient({ initialQuery, market }: Props) {
     {loading && <p role="status" style={{ color: '#667085', marginTop: 22 }}>Searching all DigiNanba categories…</p>}
     {searched && !loading && Object.keys(categoryErrors).length > 0 && <p role="status" style={{ color: '#9a6700', marginTop: 16 }}>Some DigiNanba categories could not be searched: {Object.entries(categoryErrors).map(([key, value]) => areas.find(area => area.key === key)?.label + ' (' + value + ')').join(', ')}. Other results are shown below.</p>}
     {searched && !loading && <p style={{ color: '#667085', margin: '22px 0 8px' }}>{total} matching results for <strong>“{initialQuery}”</strong></p>}
+    {nearMeIntent && geoResolved && !detectedCity && <p role="status" style={{color:'#9a6700',marginTop:16}}>We could not detect your city automatically. Add your town, locality or PIN code to narrow the nearby shop search.</p>}
+    {nearMeIntent && detectedCity && <p role="status" style={{color:'#667085',marginTop:12}}>Searching around {detectedCity}. Results are based on the detected city; choose a locality or PIN code for a more precise search.</p>}
     {searched && !loading && total === 0 && <section style={{ marginTop: 18, padding: 22, border: '1px dashed #cbd5e1', borderRadius: 16, background: '#f8fafc' }}>
       <strong>No matching public listings found yet.</strong>
       <p style={{ color: '#667085', lineHeight: 1.6 }}>Try a different phrase or search by a product, shop name, service, profession, doctor, job title or location.</p>
