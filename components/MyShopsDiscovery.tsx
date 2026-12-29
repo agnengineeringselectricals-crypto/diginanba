@@ -213,6 +213,7 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
   }
 
   return <main style={{maxWidth:1160,margin:'0 auto',padding:'34px 20px 76px',color:'#172033'}}>
+    <h2 style={{margin:'0 0 18px',fontSize:'clamp(22px,3vw,28px)',lineHeight:1.2,letterSpacing:'-.02em'}}>Your local shops &amp; services</h2>
     <div style={{marginBottom:18}}>
       <a href="/" aria-label="Go to DigiNanba home page" style={{display:'inline-flex',alignItems:'center',gap:7,padding:'9px 14px',border:'1px solid #d0d5dd',borderRadius:999,background:'#fff',color:'#344054',fontSize:13,fontWeight:700,textDecoration:'none'}}>
         <span aria-hidden="true">←</span> Home
