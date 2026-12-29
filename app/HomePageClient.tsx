@@ -155,6 +155,15 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
   }, []);
 
   useEffect(() => {
+    const handleMarketChange = (event: Event) => {
+      const selected = (event as CustomEvent<Market>).detail;
+      if (selected === 'US' || selected === 'UK' || selected === 'IN') setMarket(selected);
+    };
+    window.addEventListener('diginanba-market-changed', handleMarketChange);
+    return () => window.removeEventListener('diginanba-market-changed', handleMarketChange);
+  }, []);
+
+  useEffect(() => {
     const selected: Market = initialMarket;
     setMarket(selected);
     const language = (navigator.language || 'en-US').toLowerCase();
@@ -265,6 +274,7 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
         next.push({ slug: product.slug, title: product.title, price: product.price, amountMinor: product.amountMinor, market, quantity: 1 });
       }
       localStorage.setItem('diginanba-cart', JSON.stringify(next));
+      window.dispatchEvent(new Event('diginanba-cart-updated'));
       setCartCount(next.reduce((total, item) => total + Math.min(10, Math.max(1, Number(item.quantity) || 1)), 0));
     } catch {
       setCartCount((count) => count + 1);
