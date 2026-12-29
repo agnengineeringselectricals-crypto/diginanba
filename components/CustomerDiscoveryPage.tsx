@@ -146,14 +146,14 @@ export default function CustomerDiscoveryPage({ kind, title, intro, categories }
                 <div><button type="submit" disabled={resumeUploading} style={{ border: 0, borderRadius: 999, padding: '11px 17px', background: '#263c91', color: '#fff', fontWeight: 750, cursor: resumeUploading ? 'wait' : 'pointer', opacity: resumeUploading ? .7 : 1 }}>{resumeUploading ? 'Uploading…' : 'Upload Resume'}</button></div>
               </form>}
             </> : <>
-              <strong>No listings found. Know the person or business you are looking for?</strong>
+              <strong>{kind === 'services' ? 'Service not found? Help add the service provider.' : kind === 'professionals' ? 'Professional not found? Help add the professional.' : 'Healthcare provider not found? Help add the provider.'}</strong>
               <div style={{ marginTop: 12 }}>
-                <button type="button" onClick={() => setShowAddForm(v => !v)} style={{ border: 0, borderRadius: 999, padding: '10px 17px', background: '#263c91', color: '#fff', fontWeight: 750, cursor: 'pointer' }}>{showAddForm ? 'Close' : 'Add missing listing'}</button>
+                <button type="button" onClick={() => setShowAddForm(v => !v)} style={{ border: 0, borderRadius: 999, padding: '10px 17px', background: '#263c91', color: '#fff', fontWeight: 750, cursor: 'pointer' }}>{showAddForm ? 'Close' : kind === 'services' ? 'Add Missing Service' : kind === 'professionals' ? 'Add Missing Professional' : 'Add Missing Healthcare Provider'}</button>
               </div>
               {showAddForm && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,210px),1fr))', gap: 10, marginTop: 14 }}>
-                <input aria-label="Name of person or business" style={inputStyle} value={addName} onChange={e => setAddName(e.target.value)} placeholder="Person or business name" />
+                <input aria-label={kind === 'services' ? 'Service provider name' : kind === 'professionals' ? 'Professional name' : 'Healthcare provider or clinic name'} style={inputStyle} value={addName} onChange={e => setAddName(e.target.value)} placeholder={kind === 'services' ? 'Service provider name' : kind === 'professionals' ? 'Professional name' : 'Healthcare provider or clinic name'} />
                 <select aria-label="Select listing category" style={inputStyle} value={addType} onChange={e => setAddType(e.target.value)}>
-                  <option value="">Select category / type</option>
+                  <option value="">{kind === 'services' ? 'Select service type' : kind === 'professionals' ? 'Select professional type' : 'Select healthcare provider type'}</option>
                   {categories.map(item => <option key={item} value={item}>{item}</option>)}
                 </select>
                 <input aria-label="WhatsApp or phone number" style={inputStyle} value={addPhone} onChange={e => setAddPhone(e.target.value)} placeholder="WhatsApp / phone number" inputMode="tel" />
