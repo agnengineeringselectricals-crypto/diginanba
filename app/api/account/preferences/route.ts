@@ -19,6 +19,7 @@ const preferencesSchema = z.object({
   saveSearchHistory: z.boolean().default(true),
   reducedMotion: z.boolean().default(false),
   compactCards: z.boolean().default(false),
+  dashboardItems: z.array(z.enum(['/account/files','/account/library','/account/messages','/account/orders','/account/wishlist','/account/settings','/account/my-shops','/account/invite-shop','/seller/studio'])).default(['/account/files','/account/library','/account/messages','/account/orders','/account/wishlist','/account/settings','/account/my-shops','/account/invite-shop','/seller/studio']),
 });
 
 const consentKeys = ['promotionEmails', 'referralUpdates', 'creatorNewsletter'] as const;
