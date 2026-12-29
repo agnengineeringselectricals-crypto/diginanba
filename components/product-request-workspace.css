@@ -71,3 +71,7 @@
 
 /* Align the homepage search panel with the full-width rows above and below it. */
 .dn-product-workspace{width:100%;max-width:none;box-sizing:border-box;margin:22px 0 30px}
+
+/* Remove the decorative outer frame around the homepage search; keep the input and button. */
+.dn-product-workspace{padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+@media(max-width:700px){.dn-product-workspace{padding:0}}
