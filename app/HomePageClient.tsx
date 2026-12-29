@@ -273,7 +273,7 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
     </header>
 
     <nav className="ref-category-nav" aria-label="My DigiNanba marketplace">
-      <div className="ref-category-nav-inner" style={{display:'flex',alignItems:'center',justifyContent:'flex-end'}}>
+      <div className="ref-category-nav-inner" style={{display:'flex',alignItems:'center',justifyContent:'flex-end',overflow:'visible'}}>
         <details style={{position:'relative',display:'inline-block'}}>
           <summary style={{listStyle:'none',display:'inline-flex',alignItems:'center',gap:9,border:'1px solid #d8deea',borderRadius:10,background:'#fff',color:'#172033',padding:'10px 16px',font:'inherit',fontSize:14,fontWeight:750,cursor:'pointer',whiteSpace:'nowrap'}}>
             <span aria-hidden="true" style={{fontSize:18,lineHeight:1}}>☰</span> My Menu <span aria-hidden="true" style={{fontSize:12}}>▾</span>
