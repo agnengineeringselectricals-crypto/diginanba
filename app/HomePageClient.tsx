@@ -92,6 +92,17 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
   const [countryFlag, setCountryFlag] = useState(initialMarket === 'IN' ? '🇮🇳' : initialMarket === 'UK' ? '🇬🇧' : '🇺🇸');
   const [selectedLanguage, setSelectedLanguage] = useState('English');
   const [connectedShops, setConnectedShops] = useState<ConnectedShop[]>([]);
+  const [navFilterOpen, setNavFilterOpen] = useState(false);
+  const [favoriteNavItems, setFavoriteNavItems] = useState<string[]>(['/explore','/shops','/services','/professionals','/healthcare','/career']);
+  const navItems = [
+    { href: `/explore?market=${market}`, key: '/explore', label: 'My Digital Products' },
+    { href: '/organizations', key: '/organizations', label: 'My Organisation & Projects' },
+    { href: '/shops', key: '/shops', label: 'My Shops' },
+    { href: '/services', key: '/services', label: 'My Services' },
+    { href: '/professionals', key: '/professionals', label: 'My Professionals' },
+    { href: '/healthcare', key: '/healthcare', label: 'Doctors & Healthcare' },
+    { href: '/career', key: '/career', label: 'My Career' },
+  ];
 
   useEffect(() => {
     const selected: Market = initialMarket;
@@ -264,14 +275,22 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
     </header>
 
     <nav className="ref-category-nav" aria-label="My DigiNanba marketplace">
-      <div className="ref-category-nav-inner">
-        <Link href={`/explore?market=${market}`}>My Digital Products</Link>
-        <Link href="/organizations">My Organisation &amp; Projects</Link>
-        <Link href="/shops">My Shops</Link>
-        <Link href="/services">My Services</Link>
-        <Link href="/professionals">My Professionals</Link>
-        <Link href="/healthcare">Doctors &amp; Healthcare</Link>
-        <Link href="/career">My Career</Link>
+      <div className="ref-category-nav-inner" style={{display:'flex',alignItems:'center',gap:18}}>
+        <div style={{display:'flex',alignItems:'center',gap:18,flex:'1 1 auto',minWidth:0,flexWrap:'wrap'}}>
+          {navItems.filter((item) => favoriteNavItems.includes(item.key)).map((item) => <Link key={item.key} href={item.href}>{item.label}</Link>)}
+        </div>
+        <div style={{position:'relative',flex:'0 0 auto',marginLeft:'auto'}}>
+          <button type="button" onClick={() => setNavFilterOpen((open) => !open)} aria-expanded={navFilterOpen} aria-haspopup="dialog" style={{border:'1px solid #d8deea',borderRadius:999,background:'#fff',color:'#344054',padding:'7px 12px',font:'inherit',fontSize:12,fontWeight:750,cursor:'pointer',whiteSpace:'nowrap'}}>☆ My menu</button>
+          {navFilterOpen && <div role="dialog" aria-label="Choose favourite menu items" style={{position:'absolute',right:0,top:'calc(100% + 8px)',zIndex:1200,width:260,maxHeight:360,overflowY:'auto',padding:14,background:'#fff',border:'1px solid #e0e5ee',borderRadius:14,boxShadow:'0 14px 32px rgba(20,30,60,.18)',color:'#172033'}}>
+            <strong style={{display:'block',fontSize:14,marginBottom:5}}>Customize your menu</strong>
+            <p style={{fontSize:12,color:'#667085',margin:'0 0 10px'}}>Select the sections you want visible in your menu bar.</p>
+            {navItems.map((item) => <label key={item.key} style={{display:'flex',alignItems:'center',gap:9,padding:'8px 2px',fontSize:13,cursor:'pointer'}}>
+              <input type="checkbox" checked={favoriteNavItems.includes(item.key)} onChange={(event) => { const next = event.target.checked ? [...favoriteNavItems,item.key] : favoriteNavItems.filter((key) => key !== item.key); setFavoriteNavItems(next); localStorage.setItem('diginanba-favorite-nav-items',JSON.stringify(next)); }} />
+              <span>{item.label}</span>
+            </label>)}
+            <button type="button" onClick={() => { const next=['/explore','/shops','/services','/professionals','/healthcare','/career']; setFavoriteNavItems(next); localStorage.setItem('diginanba-favorite-nav-items',JSON.stringify(next)); }} style={{marginTop:8,border:0,background:'transparent',color:'#5144d5',font:'inherit',fontSize:12,fontWeight:750,cursor:'pointer'}}>Reset menu</button>
+          </div>}
+        </div>
       </div>
     </nav>
 
