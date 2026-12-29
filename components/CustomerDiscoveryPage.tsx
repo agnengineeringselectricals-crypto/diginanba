@@ -23,6 +23,10 @@ export default function CustomerDiscoveryPage({ kind, title, intro, categories }
   const [addName, setAddName] = useState('');
   const [addType, setAddType] = useState('');
   const [addPhone, setAddPhone] = useState('');
+  const [resumeName, setResumeName] = useState('');
+  const [resumeHeadline, setResumeHeadline] = useState('');
+  const [resumeFile, setResumeFile] = useState<File | null>(null);
+  const [resumeUploading, setResumeUploading] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -56,6 +60,35 @@ export default function CustomerDiscoveryPage({ kind, title, intro, categories }
     if (channel === 'whatsapp') window.open('https://wa.me/' + digits + '?text=' + encoded, '_blank', 'noopener,noreferrer');
     else window.location.href = 'sms:' + digits + '?body=' + encoded;
     setActionMessage(channel === 'whatsapp' ? 'WhatsApp opened with your invitation ready to send.' : 'Your messaging app is opening with the invitation ready to send.');
+  }
+
+  async function submitResume(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!resumeName.trim() || !resumeFile) {
+      setActionMessage('Enter your name and choose your resume file.');
+      return;
+    }
+    setResumeUploading(true);
+    setActionMessage('');
+    try {
+      const form = new FormData();
+      form.set('fullName', resumeName.trim());
+      form.set('headline', resumeHeadline.trim());
+      form.set('city', city.trim());
+      form.set('category', category);
+      form.set('resume', resumeFile);
+      const response = await fetch('/api/career/resume', { method: 'POST', body: form });
+      const data = await response.json();
+      setActionMessage(response.ok ? data.message : (data.error || 'Resume upload failed.'));
+      if (response.ok) {
+        setShowAddForm(false);
+        setResumeFile(null);
+      }
+    } catch {
+      setActionMessage('Could not upload your resume. Please try again.');
+    } finally {
+      setResumeUploading(false);
+    }
   }
 
   async function applyForJob(jobPostId: string) {
@@ -96,22 +129,40 @@ export default function CustomerDiscoveryPage({ kind, title, intro, categories }
         {error ? <p role="alert" style={{ color: '#b42318' }}>{error}</p> : null}
         {!loading && searched && items.length === 0 && (
           <div style={{ marginTop: 14, padding: 22, border: '1px dashed #cbd5e1', borderRadius: 16, background: '#f8fafc' }}>
-            <strong>No listings found. Know the person or business you are looking for?</strong>
-            <div style={{ marginTop: 12 }}>
-              <button type="button" onClick={() => setShowAddForm(v => !v)} style={{ border: 0, borderRadius: 999, padding: '10px 17px', background: '#263c91', color: '#fff', fontWeight: 750, cursor: 'pointer' }}>{showAddForm ? 'Close' : 'Add missing listing'}</button>
-            </div>
-            {showAddForm && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,210px),1fr))', gap: 10, marginTop: 14 }}>
-              <input aria-label="Name of person or business" style={inputStyle} value={addName} onChange={e => setAddName(e.target.value)} placeholder="Person or business name" />
-              <select aria-label="Select listing category" style={inputStyle} value={addType} onChange={e => setAddType(e.target.value)}>
-                <option value="">Select category / type</option>
-                {categories.map(item => <option key={item} value={item}>{item}</option>)}
-              </select>
-              <input aria-label="WhatsApp or phone number" style={inputStyle} value={addPhone} onChange={e => setAddPhone(e.target.value)} placeholder="WhatsApp / phone number" inputMode="tel" />
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button type="button" onClick={() => sendMissingListingInvite('whatsapp')} style={{ border: 0, borderRadius: 999, padding: '11px 15px', background: '#16834a', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>Send WhatsApp</button>
-                <button type="button" onClick={() => sendMissingListingInvite('sms')} style={{ border: '1px solid #cbd5e1', borderRadius: 999, padding: '11px 15px', background: '#fff', color: '#172033', fontWeight: 700, cursor: 'pointer' }}>Send SMS</button>
+            {kind === 'career' ? <>
+              <strong>No matching jobs found? Add your resume so employers can discover your profile.</strong>
+              <div style={{ marginTop: 12 }}>
+                <button type="button" onClick={() => setShowAddForm(v => !v)} style={{ border: 0, borderRadius: 999, padding: '10px 17px', background: '#263c91', color: '#fff', fontWeight: 750, cursor: 'pointer' }}>{showAddForm ? 'Close' : 'Add Your Resume'}</button>
               </div>
-            </div>}
+              {showAddForm && <form onSubmit={submitResume} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,220px),1fr))', gap: 10, marginTop: 14 }}>
+                <input aria-label="Your full name" required style={inputStyle} value={resumeName} onChange={e => setResumeName(e.target.value)} placeholder="Your full name" />
+                <input aria-label="Professional headline" style={inputStyle} value={resumeHeadline} onChange={e => setResumeHeadline(e.target.value)} placeholder="Professional headline (optional)" />
+                <select aria-label="Preferred job category" style={inputStyle} value={category} onChange={e => setCategory(e.target.value)}>
+                  <option value="">Select preferred job category</option>
+                  {categories.map(item => <option key={item} value={item}>{item}</option>)}
+                </select>
+                <input aria-label="Resume file PDF or DOCX" required type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style={{ ...inputStyle, padding: '9px 12px' }} onChange={e => setResumeFile(e.target.files?.[0] || null)} />
+                <p style={{ gridColumn: '1 / -1', margin: 0, color: '#667085', fontSize: 12 }}>PDF or DOCX · Maximum 5 MB. Your resume is stored privately; employers cannot view it unless you later grant access.</p>
+                <div><button type="submit" disabled={resumeUploading} style={{ border: 0, borderRadius: 999, padding: '11px 17px', background: '#263c91', color: '#fff', fontWeight: 750, cursor: resumeUploading ? 'wait' : 'pointer', opacity: resumeUploading ? .7 : 1 }}>{resumeUploading ? 'Uploading…' : 'Upload Resume'}</button></div>
+              </form>}
+            </> : <>
+              <strong>No listings found. Know the person or business you are looking for?</strong>
+              <div style={{ marginTop: 12 }}>
+                <button type="button" onClick={() => setShowAddForm(v => !v)} style={{ border: 0, borderRadius: 999, padding: '10px 17px', background: '#263c91', color: '#fff', fontWeight: 750, cursor: 'pointer' }}>{showAddForm ? 'Close' : 'Add missing listing'}</button>
+              </div>
+              {showAddForm && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,210px),1fr))', gap: 10, marginTop: 14 }}>
+                <input aria-label="Name of person or business" style={inputStyle} value={addName} onChange={e => setAddName(e.target.value)} placeholder="Person or business name" />
+                <select aria-label="Select listing category" style={inputStyle} value={addType} onChange={e => setAddType(e.target.value)}>
+                  <option value="">Select category / type</option>
+                  {categories.map(item => <option key={item} value={item}>{item}</option>)}
+                </select>
+                <input aria-label="WhatsApp or phone number" style={inputStyle} value={addPhone} onChange={e => setAddPhone(e.target.value)} placeholder="WhatsApp / phone number" inputMode="tel" />
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button type="button" onClick={() => sendMissingListingInvite('whatsapp')} style={{ border: 0, borderRadius: 999, padding: '11px 15px', background: '#16834a', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>Send WhatsApp</button>
+                  <button type="button" onClick={() => sendMissingListingInvite('sms')} style={{ border: '1px solid #cbd5e1', borderRadius: 999, padding: '11px 15px', background: '#fff', color: '#172033', fontWeight: 700, cursor: 'pointer' }}>Send SMS</button>
+                </div>
+              </div>}
+            </>}
           </div>
         )}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,280px),1fr))', gap: 14, marginTop: 14 }}>
