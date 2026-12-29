@@ -889,3 +889,8 @@ a.ref-need:hover .ref-solution-link{text-decoration:underline}
   .dn-marketplace-pillar strong{font-size:13px}
   .dn-marketplace-pillar small{font-size:10px}
 }
+
+/* Collapse the sticky category row on downward scroll; reveal it on upward scroll. */
+.ref-category-nav{transition:transform .22s ease,opacity .22s ease;will-change:transform}
+.ref-category-nav.ref-category-nav-collapsed{transform:translateY(-110%);opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.ref-category-nav{transition:none}}
