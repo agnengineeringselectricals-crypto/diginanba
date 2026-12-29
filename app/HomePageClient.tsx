@@ -92,8 +92,7 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
   const [countryFlag, setCountryFlag] = useState(initialMarket === 'IN' ? '🇮🇳' : initialMarket === 'UK' ? '🇬🇧' : '🇺🇸');
   const [selectedLanguage, setSelectedLanguage] = useState('English');
   const [connectedShops, setConnectedShops] = useState<ConnectedShop[]>([]);
-  const [navFilterOpen, setNavFilterOpen] = useState(false);
-  const [favoriteNavItems, setFavoriteNavItems] = useState<string[]>(['/explore','/shops','/services','/professionals','/healthcare','/career']);
+  const [navMenuOpen, setNavMenuOpen] = useState(false);
   const navItems = [
     { href: `/explore?market=${market}`, key: '/explore', label: 'My Digital Products' },
     { href: '/organizations', key: '/organizations', label: 'My Organisation & Projects' },
@@ -275,20 +274,20 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
     </header>
 
     <nav className="ref-category-nav" aria-label="My DigiNanba marketplace">
-      <div className="ref-category-nav-inner" style={{display:'flex',alignItems:'center',gap:18}}>
-        <div style={{display:'flex',alignItems:'center',gap:18,flex:'1 1 auto',minWidth:0,flexWrap:'wrap'}}>
-          {navItems.filter((item) => favoriteNavItems.includes(item.key)).map((item) => <Link key={item.key} href={item.href}>{item.label}</Link>)}
-        </div>
-        <div style={{position:'relative',flex:'0 0 auto',marginLeft:'auto'}}>
-          <button type="button" onClick={() => setNavFilterOpen((open) => !open)} aria-expanded={navFilterOpen} aria-haspopup="dialog" style={{border:'1px solid #d8deea',borderRadius:999,background:'#fff',color:'#344054',padding:'7px 12px',font:'inherit',fontSize:12,fontWeight:750,cursor:'pointer',whiteSpace:'nowrap'}}>☆ My menu</button>
-          {navFilterOpen && <div role="dialog" aria-label="Choose favourite menu items" style={{position:'absolute',right:0,top:'calc(100% + 8px)',zIndex:1200,width:260,maxHeight:360,overflowY:'auto',padding:14,background:'#fff',border:'1px solid #e0e5ee',borderRadius:14,boxShadow:'0 14px 32px rgba(20,30,60,.18)',color:'#172033'}}>
-            <strong style={{display:'block',fontSize:14,marginBottom:5}}>Customize your menu</strong>
-            <p style={{fontSize:12,color:'#667085',margin:'0 0 10px'}}>Select the sections you want visible in your menu bar.</p>
-            {navItems.map((item) => <label key={item.key} style={{display:'flex',alignItems:'center',gap:9,padding:'8px 2px',fontSize:13,cursor:'pointer'}}>
-              <input type="checkbox" checked={favoriteNavItems.includes(item.key)} onChange={(event) => { const next = event.target.checked ? [...favoriteNavItems,item.key] : favoriteNavItems.filter((key) => key !== item.key); setFavoriteNavItems(next); localStorage.setItem('diginanba-favorite-nav-items',JSON.stringify(next)); }} />
-              <span>{item.label}</span>
-            </label>)}
-            <button type="button" onClick={() => { const next=['/explore','/shops','/services','/professionals','/healthcare','/career']; setFavoriteNavItems(next); localStorage.setItem('diginanba-favorite-nav-items',JSON.stringify(next)); }} style={{marginTop:8,border:0,background:'transparent',color:'#5144d5',font:'inherit',fontSize:12,fontWeight:750,cursor:'pointer'}}>Reset menu</button>
+      <div className="ref-category-nav-inner" style={{display:'flex',alignItems:'center',justifyContent:'flex-end'}}>
+        <div style={{position:'relative',flex:'0 0 auto'}}>
+          <button
+            type="button"
+            onClick={() => setNavMenuOpen((open) => !open)}
+            aria-expanded={navMenuOpen}
+            aria-haspopup="menu"
+            aria-controls="diginanba-main-menu"
+            style={{display:'inline-flex',alignItems:'center',gap:9,border:'1px solid #d8deea',borderRadius:10,background:'#fff',color:'#172033',padding:'10px 16px',font:'inherit',fontSize:14,fontWeight:750,cursor:'pointer',whiteSpace:'nowrap'}}
+          >
+            <span aria-hidden="true" style={{fontSize:18,lineHeight:1}}>☰</span> My Menu <span aria-hidden="true" style={{fontSize:12}}>▾</span>
+          </button>
+          {navMenuOpen && <div id="diginanba-main-menu" role="menu" aria-label="DigiNanba categories" style={{position:'absolute',right:0,top:'calc(100% + 8px)',zIndex:1200,width:280,maxHeight:'min(70vh,460px)',overflowY:'auto',padding:8,background:'#fff',border:'1px solid #e0e5ee',borderRadius:14,boxShadow:'0 14px 32px rgba(20,30,60,.18)',color:'#172033'}}>
+            {navItems.map((item) => <Link key={item.key} role="menuitem" href={item.href} onClick={() => setNavMenuOpen(false)} style={{display:'block',padding:'12px 13px',borderRadius:9,color:'#172033',textDecoration:'none',fontSize:14,fontWeight:600}}>{item.label}</Link>)}
           </div>}
         </div>
       </div>
