@@ -26,6 +26,7 @@ export default function MarketplaceCategoryPage({kind,eyebrow,title,intro,exampl
  const cardStyle={border:'1px solid #e4e7ec',borderRadius:16,padding:20,background:'#fff',display:'grid',gap:14} as const;
  const profileForm=kind==='shops'||kind==='services'||kind==='professionals';
  return <main style={{maxWidth:1120,margin:'0 auto',padding:'42px 22px 80px'}}>
+  <h2 style={{margin:'0 0 18px',fontSize:'clamp(22px,3vw,28px)',lineHeight:1.2,letterSpacing:'-.02em',color:'#172033'}}>Your local shops &amp; services</h2>
   <Link href="/" style={{color:'#475467',textDecoration:'none'}}>← My DigiNanba</Link>
   <p style={{margin:'28px 0 8px',fontWeight:800,letterSpacing:'.08em',textTransform:'uppercase',fontSize:12,color:'#5264b5'}}>{eyebrow}</p>
   <h1 style={{fontSize:'clamp(32px,5vw,48px)',lineHeight:1.08,letterSpacing:'-.04em',margin:'0 0 14px',color:'#172033'}}>{title}</h1>
