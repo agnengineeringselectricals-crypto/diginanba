@@ -109,8 +109,6 @@ export default function SearchResultsClient({ initialQuery, market }: Props) {
   const total = areas.reduce((sum, area) => sum + (results[area.key]?.length || 0), 0);
   return <main style={{ maxWidth: 1160, margin: '0 auto', padding: '34px 20px 80px', color: '#172033' }}>
     <Link href="/" style={{ display: 'inline-flex', marginBottom: 22, color: '#344c9a', fontWeight: 700 }}>← Home</Link>
-    <h1 style={{ margin: '0 0 8px', fontSize: 'clamp(30px,5vw,44px)' }}>Search DigiNanba</h1>
-    <p style={{ margin: '0 0 22px', color: '#667085' }}>Search across DigiNanba listings and find general information on the wider web.</p>
     <form onSubmit={submit} role="search" style={{ display: 'flex', gap: 10, padding: 8, background: '#fff', border: '1px solid #d0d5dd', borderRadius: 16, boxShadow: '0 8px 24px rgba(16,24,40,.06)' }}>
       <input autoFocus type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="What are you looking for?" aria-label="Search all of DigiNanba" style={{ flex: 1, minWidth: 0, border: 0, outline: 0, padding: '12px 14px', font: 'inherit', fontSize: 16 }} />
       <button type="submit" disabled={!query.trim()} style={{ border: 0, borderRadius: 11, padding: '0 22px', background: '#344c9a', color: '#fff', fontWeight: 800, cursor: 'pointer' }}>Search</button>
