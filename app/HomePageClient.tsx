@@ -340,66 +340,6 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
         </div>
       </section>
 
-      <section id="marketplace-pillars" className="ref-section" aria-labelledby="dn-pillars-title">
-        <div className="ref-container">
-          <div className="ref-section-head"><h2 id="dn-pillars-title">My DigiNanba — everything you need, in one place</h2></div>
-          <div className="dn-marketplace-pillars">
-            <Link href={`/explore?market=${market}`} className="dn-marketplace-pillar dn-pillar-digital"><span aria-hidden="true">💻</span><strong>My Digital Products</strong><small>Templates, eBooks, software and digital tools</small></Link>
-            <Link href="/shops" className="dn-marketplace-pillar dn-pillar-shops"><span aria-hidden="true">🏪</span><strong>My Shops</strong><small>Home needs, groceries, hardware and local stores</small></Link>
-            <Link href="/services" className="dn-marketplace-pillar dn-pillar-services"><span aria-hidden="true">🛠️</span><strong>My Services</strong><small>Plumbers, electricians, mechanics and tradespeople</small></Link>
-            <Link href="/professionals" className="dn-marketplace-pillar dn-pillar-professionals"><span aria-hidden="true">👷</span><strong>My Professionals</strong><small>Engineers, architects, accountants and experts</small></Link>
-            <Link href="/healthcare" className="dn-marketplace-pillar dn-pillar-healthcare"><span aria-hidden="true">🩺</span><strong>Doctors &amp; Healthcare</strong><small>Find verified doctors, clinics and healthcare providers</small></Link>
-            <Link href="/career" className="dn-marketplace-pillar dn-pillar-career"><span aria-hidden="true">💼</span><strong>My Career</strong><small>Create a candidate profile and connect with employers</small></Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Removed the two low-value rows directly below the unified product workspace. */}
-
-      <CreatorEarningsShowcase />
-
-      <section className="dn-organization-pathways" aria-labelledby="dn-organization-title">
-        <div className="ref-container">
-          <div className="dn-organization-heading">
-            <div><h2 id="dn-organization-title">Tools for organizations &amp; teams</h2></div>
-          </div>
-          <div className="dn-organization-grid">
-            <Link href={`/explore?market=${market}&q=${encodeURIComponent('HR employee onboarding workflow')}`} className="dn-organization-card"><span aria-hidden="true">👥</span><strong>HR &amp; people workflows</strong></Link>
-            <Link href={`/explore?market=${market}&q=${encodeURIComponent('inventory stock billing invoices')}`} className="dn-organization-card"><span aria-hidden="true">📦</span><strong>Inventory, billing &amp; finance</strong></Link>
-            <Link href={`/explore?market=${market}&q=${encodeURIComponent('project management approval workflow')}`} className="dn-organization-card"><span aria-hidden="true">🗂️</span><strong>Projects &amp; approvals</strong></Link>
-          </div>
-          <div className="dn-organization-workspace-cta"><div><strong>Organization workspace</strong></div><Link className="ref-primary" href="/organizations">Set up an organization →</Link></div>
-            </div>
-      </section>
-
-      <section className="ref-section dn-feature-map"><div className="ref-container">
-        <div className="ref-section-head"><h2>Marketplace features</h2></div>
-        <div className="dn-feature-grid">
-          <Link href="/explore"><span>🔎</span><strong>Discover digital tools</strong></Link>
-          <Link href="/compare"><span>⚖️</span><strong>Compare products</strong></Link>
-          <Link href="/bundles"><span>🧰</span><strong>Curated bundles</strong></Link>
-          <Link href="/account/wishlist"><span>♡</span><strong>Save your favorites</strong></Link>
-          <Link href="/explore"><span>ⓘ</span><strong>Review product details</strong></Link>
-          <Link href="/account/orders"><span>🧾</span><strong>Orders & purchases</strong></Link>
-          <Link href="/account/library"><span>📚</span><strong>Customer library</strong></Link>
-          <Link href="/signup"><span>✨</span><strong>Create from what you know</strong></Link>
-          <Link href="/guides"><span>🌍</span><strong>Learn and grow</strong></Link>
-        </div>
-      </div></section>
-
-      <section id="needs" className="ref-section"><div className="ref-container">
-        <div className="ref-section-head"><h2>What would you like to get done?</h2></div>
-        <div className="ref-needs">{needs.map(([icon, label, target]) => <button className="ref-need" key={label} onClick={() => chooseNeed(target)}>{icon} {label}</button>)}</div>
-      </div></section>
-      <section className="ref-section ref-discovery-row"><div className="ref-container">
-        <div className="ref-section-head"><h2>Trending digital products</h2><Link href="/explore" className="ref-view-product">View all →</Link></div>
-        <div className="ref-products ref-horizontal">{products.slice(0,4).map((product)=><article className="ref-product dn-clickable-card" key={'trend-'+product.id}><Link className="dn-card-hit-area" href={`/products/${product.slug}?market=${market}`} aria-label={`View ${product.title}`} tabIndex={-1} /><div className="ref-product-body"><h3><Link href={'/products/'+product.slug+'?market='+market}>{product.title}</Link></h3>{product.creatorName && product.creatorName.trim().toLowerCase() !== 'diginanba' && <small className="ref-compact-creator">by {product.creatorName.trim().split(/\s+/).slice(0,2).join(' ')}</small>}<div className="ref-price-row"><span className="ref-price">{product.price}</span><button className="ref-view-product" onClick={(event)=>{event.stopPropagation();addToCart(product)}}>Add to cart</button></div></div></article>)}</div>
-      </div></section>
-
-
-
-    </main>
-
     <footer className="ref-footer"><div className="ref-container ref-footer-grid">
       <div><h3>DigiNanba</h3><p>A global marketplace for practical digital products.</p><div className="ref-note">Checkout requires sign-in. Secure payment availability is shown at checkout; payment confirmation is required before downloads are unlocked.</div></div>
       <div><h4>Marketplace</h4><Link href="/explore">Explore products</Link><Link href="/explore?market=US&category=Ebooks%20%26%20Guides">Categories</Link><Link href="/solutions">Shop by goal</Link><Link href="/bundles">Product bundles</Link><Link href="/compare">Compare products</Link><Link href="/guides">DigiNanba Guides</Link></div>
