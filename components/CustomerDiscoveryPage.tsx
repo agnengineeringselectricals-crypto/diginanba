@@ -128,15 +128,15 @@ export default function CustomerDiscoveryPage({ kind, title, intro, categories }
           <span style={{ color: '#667085', fontSize: 13 }}>{loading ? 'Searching…' : items.length + ' results'}</span>
         </div>
         {error ? <p role="alert" style={{ color: '#b42318' }}>{error}</p> : null}
+        {kind === 'career' ? <div style={{marginTop:16,padding:18,border:'1px solid #dbe3f5',borderRadius:16,background:'#f8faff'}}>
+          <strong>Want employers to discover your profile?</strong>
+          <p style={{margin:'6px 0 12px',color:'#667085',fontSize:13}}>Register your education, experience and documents securely with DigiNanba.</p>
+          <button type="button" onClick={()=>setShowAddForm(v=>!v)} style={{border:0,borderRadius:999,padding:'10px 17px',background:'#263c91',color:'#fff',fontWeight:750,cursor:'pointer'}}>{showAddForm?'Close registration':'Add Your Resume'}</button>
+          {showAddForm && <CandidateRegistrationForm categories={categories} city={city} onMessage={setActionMessage} onClose={()=>setShowAddForm(false)} />}
+        </div> : null}
         {!loading && searched && items.length === 0 && (
           <div style={{ marginTop: 14, padding: 22, border: '1px dashed #cbd5e1', borderRadius: 16, background: '#f8fafc' }}>
-            {kind === 'career' ? <>
-              <strong>No matching jobs found? Add your resume so employers can discover your profile.</strong>
-              <div style={{ marginTop: 12 }}>
-                <button type="button" onClick={() => setShowAddForm(v => !v)} style={{ border: 0, borderRadius: 999, padding: '10px 17px', background: '#263c91', color: '#fff', fontWeight: 750, cursor: 'pointer' }}>{showAddForm ? 'Close' : 'Add Your Resume'}</button>
-              </div>
-              {showAddForm && <CandidateRegistrationForm categories={categories} city={city} onMessage={setActionMessage} onClose={()=>setShowAddForm(false)} />}
-            </> : <>
+            {kind === 'career' ? <strong>No matching job opportunities found for these search filters.</strong> : <>
               <strong>{kind === 'services' ? 'Service not found? Help add the service provider.' : kind === 'professionals' ? 'Professional not found? Help add the professional.' : 'Healthcare provider not found? Help add the provider.'}</strong>
               <div style={{ marginTop: 12 }}>
                 <button type="button" onClick={() => setShowAddForm(v => !v)} style={{ border: 0, borderRadius: 999, padding: '10px 17px', background: '#263c91', color: '#fff', fontWeight: 750, cursor: 'pointer' }}>{showAddForm ? 'Close' : kind === 'services' ? 'Add Service Personnel' : kind === 'professionals' ? 'Add Missing Professional' : 'Add Missing Healthcare Provider'}</button>
