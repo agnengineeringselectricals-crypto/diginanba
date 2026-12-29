@@ -341,7 +341,7 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
       {error?<p role="alert" style={{color:'#b42318'}}>{error}</p>:null}
       {!loading&&items.length===0&&!error?<div style={{marginTop:14,padding:18,border:'1px dashed #b7dfca',borderRadius:14,background:'#f7fcf8'}}>
         <strong>No shops found. Know the shop you are looking for?</strong>
-        <div style={{marginTop:12}}><button type="button" onClick={()=>setShowMissingShopForm(v=>!v)} style={primaryButton}>{showMissingShopForm?'Close':'Add missing shop'}</button></div>
+        <div style={{marginTop:12}}><button type="button" onClick={()=>setShowMissingShopForm(v=>!v)} style={primaryButton}>{showMissingShopForm?'Close':'Add Missing Shop'}</button></div>
         {showMissingShopForm?<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,210px),1fr))',gap:10,marginTop:14}}>
           <input aria-label="Shop name" style={field} value={missingShopName} onChange={e=>setMissingShopName(e.target.value)} placeholder="Shop name"/>
           <select aria-label="Shop category" style={field} value={missingShopType} onChange={e=>setMissingShopType(e.target.value)}><option value="">Select shop category</option>{categories.map(x=><option key={x} value={x}>{x}</option>)}</select>
