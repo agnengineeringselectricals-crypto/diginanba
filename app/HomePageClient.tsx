@@ -96,6 +96,8 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
   const [customNavItems, setCustomNavItems] = useState<Array<{ key: string; label: string }>>([]);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [menuSettingsOpen, setMenuSettingsOpen] = useState(false);
+  const [categoryNavCollapsed, setCategoryNavCollapsed] = useState(false);
+  const lastScrollYRef = useRef(0);
   const menuSettingsRef = useRef<HTMLDivElement>(null);
   const [menuSettingsReady, setMenuSettingsReady] = useState(false);
   const navItems = [
@@ -108,6 +110,20 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
     { href: '/career', key: '/career', label: 'My Career' },
   ];
   const allNavItems = [...navItems, ...customNavItems.map((item) => ({ ...item, href: `/explore?market=${market}&q=${encodeURIComponent(item.label)}` }))];
+
+  useEffect(() => {
+    lastScrollYRef.current = window.scrollY;
+    const handleScroll = () => {
+      const currentY = window.scrollY;
+      const delta = currentY - lastScrollYRef.current;
+      if (currentY < 80) setCategoryNavCollapsed(false);
+      else if (delta > 6) setCategoryNavCollapsed(true);
+      else if (delta < -6) setCategoryNavCollapsed(false);
+      lastScrollYRef.current = currentY;
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   useEffect(() => {
     if (!menuSettingsOpen) return;
@@ -305,7 +321,7 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
       </div>
     </header>
 
-    <nav className="ref-category-nav" aria-label="My DigiNanba marketplace">
+    <nav className={`ref-category-nav${categoryNavCollapsed ? " ref-category-nav-collapsed" : ""}`} aria-label="My DigiNanba marketplace">
       <div className="ref-category-nav-inner" style={{display:'flex',alignItems:'center',gap:10,overflow:'visible',flexWrap:'wrap'}}>
         <div style={{display:'flex',alignItems:'center',gap:8,flex:'1 1 auto',minWidth:0,overflowX:'auto',padding:'3px 0'}}>
           {allNavItems.filter((item) => selectedNavKeys.includes(item.key)).map((item) => <Link key={item.key} href={item.href} style={{display:'inline-flex',alignItems:'center',flex:'0 0 auto',padding:'9px 12px',border:'1px solid #e1e6ef',borderRadius:9,background:'#fff',color:'#172033',textDecoration:'none',fontSize:13,fontWeight:650,whiteSpace:'nowrap'}}>{item.label}</Link>)}
