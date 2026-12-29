@@ -92,7 +92,6 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
   const [countryFlag, setCountryFlag] = useState(initialMarket === 'IN' ? '🇮🇳' : initialMarket === 'UK' ? '🇬🇧' : '🇺🇸');
   const [selectedLanguage, setSelectedLanguage] = useState('English');
   const [connectedShops, setConnectedShops] = useState<ConnectedShop[]>([]);
-  const [navMenuOpen, setNavMenuOpen] = useState(false);
   const navItems = [
     { href: `/explore?market=${market}`, key: '/explore', label: 'My Digital Products' },
     { href: '/organizations', key: '/organizations', label: 'My Organisation & Projects' },
@@ -275,21 +274,14 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
 
     <nav className="ref-category-nav" aria-label="My DigiNanba marketplace">
       <div className="ref-category-nav-inner" style={{display:'flex',alignItems:'center',justifyContent:'flex-end'}}>
-        <div style={{position:'relative',flex:'0 0 auto'}}>
-          <button
-            type="button"
-            onClick={() => setNavMenuOpen((open) => !open)}
-            aria-expanded={navMenuOpen}
-            aria-haspopup="menu"
-            aria-controls="diginanba-main-menu"
-            style={{display:'inline-flex',alignItems:'center',gap:9,border:'1px solid #d8deea',borderRadius:10,background:'#fff',color:'#172033',padding:'10px 16px',font:'inherit',fontSize:14,fontWeight:750,cursor:'pointer',whiteSpace:'nowrap'}}
-          >
+        <details style={{position:'relative',display:'inline-block'}}>
+          <summary style={{listStyle:'none',display:'inline-flex',alignItems:'center',gap:9,border:'1px solid #d8deea',borderRadius:10,background:'#fff',color:'#172033',padding:'10px 16px',font:'inherit',fontSize:14,fontWeight:750,cursor:'pointer',whiteSpace:'nowrap'}}>
             <span aria-hidden="true" style={{fontSize:18,lineHeight:1}}>☰</span> My Menu <span aria-hidden="true" style={{fontSize:12}}>▾</span>
-          </button>
-          {navMenuOpen && <div id="diginanba-main-menu" role="menu" aria-label="DigiNanba categories" style={{position:'absolute',right:0,top:'calc(100% + 8px)',zIndex:1200,width:280,maxHeight:'min(70vh,460px)',overflowY:'auto',padding:8,background:'#fff',border:'1px solid #e0e5ee',borderRadius:14,boxShadow:'0 14px 32px rgba(20,30,60,.18)',color:'#172033'}}>
-            {navItems.map((item) => <Link key={item.key} role="menuitem" href={item.href} onClick={() => setNavMenuOpen(false)} style={{display:'block',padding:'12px 13px',borderRadius:9,color:'#172033',textDecoration:'none',fontSize:14,fontWeight:600}}>{item.label}</Link>)}
-          </div>}
-        </div>
+          </summary>
+          <div role="menu" aria-label="DigiNanba categories" style={{position:'absolute',right:0,top:'calc(100% + 8px)',zIndex:1200,width:280,maxHeight:'min(70vh,460px)',overflowY:'auto',padding:8,background:'#fff',border:'1px solid #e0e5ee',borderRadius:14,boxShadow:'0 14px 32px rgba(20,30,60,.18)',color:'#172033'}}>
+            {navItems.map((item) => <Link key={item.key} role="menuitem" href={item.href} style={{display:'block',padding:'12px 13px',borderRadius:9,color:'#172033',textDecoration:'none',fontSize:14,fontWeight:600}}>{item.label}</Link>)}
+          </div>
+        </details>
       </div>
     </nav>
 
