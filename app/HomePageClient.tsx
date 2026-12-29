@@ -240,9 +240,6 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
     <header className="ref-header">
       <div className="ref-container ref-nav">
         <Link href="/" className="ref-logo" aria-label="DigiNanba home"><img src="/diginanba-logo.svg" alt="DigiNanba — Global Digital Marketplace" className="ref-logo-image" width="168" height="36" /></Link>
-        <div className="dn-joy-strip" aria-label="Animated DigiNanba community: nine smiling people jumping, with letters spelling DigiNanba and creators celebrating earnings">
-          <img src="/diginanba-jumping-community.svg" alt="Nine smiling hand-drawn people, including grandparents, jumping with colorful DigiNanba letters and a few people holding outlined cash" width="1260" height="190" />
-        </div>
         <div className="ref-actions">
           <div className="ref-account-wrap" style={{ position: 'relative' }}>
             <button
