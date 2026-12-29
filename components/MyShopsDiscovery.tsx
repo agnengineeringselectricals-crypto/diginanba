@@ -218,7 +218,6 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
         <span aria-hidden="true">←</span> Home
       </a>
     </div>
-    <p style={{margin:'0 0 8px',color:'#5264b5',fontSize:12,fontWeight:800,letterSpacing:'.09em',textTransform:'uppercase'}}>DigiNanba local marketplace</p>
     <h1 style={{fontSize:'clamp(32px,5vw,46px)',lineHeight:1.1,margin:'0 0 10px'}}>My Shops</h1>
     <p style={{maxWidth:760,color:'#667085',lineHeight:1.6,margin:'0 0 24px'}}>Find the shops you regularly visit, discover nearby stores and connect with shop owners.</p>
 
@@ -226,7 +225,6 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
     <section id="favourite-shops" style={{marginBottom:28}}>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:10,marginBottom:12}}>
         <h2 style={{fontSize:21,margin:0}}>My Favourite Shops</h2>
-        <span style={{fontSize:12,color:'#667085'}}>Your pinned shops</span>
       </div>
       {favourites.length ? <div style={{display:'flex',gap:12,overflowX:'auto',paddingBottom:8}}>
         {favourites.map(shop=><a key={shop.id} href={shop.public_id?'/s/'+shop.public_id:'#'} style={{minWidth:190,maxWidth:220,textDecoration:'none',color:'#172033',border:'1px solid #e4e7ec',borderRadius:15,padding:14,background:'#fff'}}>
@@ -315,7 +313,6 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
           </div>:null}
         </div>
       </div>
-      <p style={{margin:'7px 0 0',fontSize:10,color:'#667085'}}>Location data attribution: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" style={{color:'inherit'}}>© OpenStreetMap contributors (ODbL)</a> · <a href="https://www.geonames.org/" target="_blank" rel="noreferrer" style={{color:'inherit'}}>GeoNames (CC BY 4.0)</a></p>
       <div style={{display:'flex',flexWrap:'wrap',gap:8,marginTop:15}}>
         <button type="button" onClick={()=>setCategory('')} style={chip(!category)} >All shops</button>
         {categories.map(x=><button type="button" key={x} onClick={()=>setCategory(category===x?'':x)} style={chip(category===x)}>{x}</button>)}
@@ -346,6 +343,7 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
         </article>)}
       </div>
     </section>
+    <p style={{margin:'18px 0 0',fontSize:10,color:'#98a2b3'}}>Location data: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" style={{color:'inherit'}}>OpenStreetMap contributors</a> · <a href="https://www.geonames.org/" target="_blank" rel="noreferrer" style={{color:'inherit'}}>GeoNames</a></p>
   </main>;
 }
 
