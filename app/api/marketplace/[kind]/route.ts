@@ -83,7 +83,7 @@ export async function GET(request:Request, context:{params:Promise<{kind:string}
    return NextResponse.json({providers:r.rows});
   }
   if(kind==='career'){
-   const jobs=await db.query(`SELECT j.id,j.title,j.description,j.skills,j.employment_type,j.experience_min,j.experience_max,j.salary_min,j.salary_max,j.salary_currency,j.country_code,j.region,j.district,j.city,e.company_name
+   const jobs=await db.query(`SELECT j.id,j.title,j.description,j.skills,j.employment_type,j.experience_min,j.experience_max,j.salary_min,j.salary_max,j.salary_currency,j.country_code,j.region,j.district,j.city
     FROM marketplace_job_posts j JOIN employer_accounts e ON e.id=j.employer_account_id
     WHERE j.status='published' AND e.verification_status='verified'
     AND ($1='' OR j.title ILIKE '%'||$1||'%' OR j.description ILIKE '%'||$1||'%' OR $1=ANY(j.skills))
