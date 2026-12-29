@@ -291,8 +291,7 @@ export default function ProductRequestWorkspace({ market }: { market: Market }) 
     <div className="dn-pw-builder dn-pw-search-first">
       <form className="dn-pw-search-toolbar" role="search" onSubmit={(event) => { event.preventDefault(); const term = productSearch.trim(); if (term) window.location.href = '/search?q=' + encodeURIComponent(term) + '&market=' + market; }}>
         <label className="dn-pw-field-full dn-pw-product-search-label">
-          <input type="search" list="dn-pw-product-search-types" value={productSearch} onChange={(event) => { setProductSearch(event.target.value); setCreateMode(false); }} placeholder="Search anything — products, shops, services or information…" autoComplete="off" aria-label="Search all of DigiNanba" />
-          <datalist id="dn-pw-product-search-types">{productKinds.map((item) => <option key={item.value} value={item.label} />)}</datalist>
+          <input type="search" value={productSearch} onChange={(event) => { setProductSearch(event.target.value); setCreateMode(false); }} placeholder="Search anything — products, shops, services or information…" autoComplete="off" aria-label="Search all of DigiNanba" />
         </label>
         <button type="submit" className="dn-pw-start" disabled={!productSearch.trim()}>Search</button>
       </form>
