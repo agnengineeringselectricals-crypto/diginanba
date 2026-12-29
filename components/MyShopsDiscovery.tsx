@@ -37,6 +37,10 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
   const [inviteContact,setInviteContact]=useState('');
   const [countryDialCode,setCountryDialCode]=useState('+91');
   const [error,setError]=useState('');
+  const [showMissingShopForm,setShowMissingShopForm]=useState(false);
+  const [missingShopName,setMissingShopName]=useState('');
+  const [missingShopType,setMissingShopType]=useState('');
+  const [missingShopPhone,setMissingShopPhone]=useState('');
 
   useEffect(()=>{
     let active=true;
@@ -166,6 +170,17 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
     },220);
     return()=>{cancelled=true;clearTimeout(timer);};
   },[query,city,category,selectedLocationContext]);
+
+  function sendMissingShopInvite(channel:'whatsapp'|'sms'){
+    const name=missingShopName.trim();
+    const digits=missingShopPhone.replace(/\\D/g,'');
+    if(!name||!missingShopType||digits.length<7){setNotice('Enter the shop name, select a shop category and provide a valid phone number.');return;}
+    const message=`Hello! I am looking for ${name} (${missingShopType}) on DigiNanba, but could not find it listed. Please join DigiNanba so customers can discover and contact your shop: https://www.diginanba.com/signup`;
+    const encoded=encodeURIComponent(message);
+    if(channel==='whatsapp')window.open('https://wa.me/'+digits+'?text='+encoded,'_blank','noopener,noreferrer');
+    else window.location.href='sms:'+digits+'?body='+encoded;
+    setNotice(channel==='whatsapp'?'WhatsApp opened with your invitation ready to send.':'Your messaging app is opening with the invitation ready to send.');
+  }
 
   async function inviteShop(){
     const contact=inviteContact.trim();
@@ -324,9 +339,15 @@ export default function MyShopsDiscovery({ initialQuery = '', initialCity = '' }
         <span style={{fontSize:12,color:'#667085'}}>{loading?'Searching…':items.length+' shops'}</span>
       </div>
       {error?<p role="alert" style={{color:'#b42318'}}>{error}</p>:null}
-      {!loading&&query.trim()&&!items.length&&!error?<div style={{marginTop:14,padding:14,border:'1px dashed #b7dfca',borderRadius:14,background:'#f7fcf8'}}>
-        <strong>Shop not listed on DigiNanba yet?</strong>
-        <p style={{margin:'5px 0 0',fontSize:13,color:'#526b5e'}}>You can invite the owner directly using the WhatsApp number, email, X, Instagram, Facebook or Telegram options above.</p>
+      {!loading&&items.length===0&&!error?<div style={{marginTop:14,padding:18,border:'1px dashed #b7dfca',borderRadius:14,background:'#f7fcf8'}}>
+        <strong>No shops found. Know the shop you are looking for?</strong>
+        <div style={{marginTop:12}}><button type="button" onClick={()=>setShowMissingShopForm(v=>!v)} style={primaryButton}>{showMissingShopForm?'Close':'Add missing shop'}</button></div>
+        {showMissingShopForm?<div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,210px),1fr))',gap:10,marginTop:14}}>
+          <input aria-label="Shop name" style={field} value={missingShopName} onChange={e=>setMissingShopName(e.target.value)} placeholder="Shop name"/>
+          <select aria-label="Shop category" style={field} value={missingShopType} onChange={e=>setMissingShopType(e.target.value)}><option value="">Select shop category</option>{categories.map(x=><option key={x} value={x}>{x}</option>)}</select>
+          <input aria-label="WhatsApp or phone number" style={field} value={missingShopPhone} onChange={e=>setMissingShopPhone(e.target.value)} placeholder="WhatsApp / phone number" inputMode="tel"/>
+          <div style={{display:'flex',gap:8,flexWrap:'wrap'}}><button type="button" onClick={()=>sendMissingShopInvite('whatsapp')} style={primaryButton}>Send WhatsApp</button><button type="button" onClick={()=>sendMissingShopInvite('sms')} style={{...primaryButton,background:'#fff',color:'#176b4d',border:'1px solid #176b4d'}}>Send SMS</button></div>
+        </div>:null}
       </div>:null}
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,280px),1fr))',gap:13,marginTop:14}}>
         {items.map(shop=><article key={shop.id} style={{border:'1px solid #e4e7ec',borderRadius:16,padding:17,background:'#fff',display:'grid',gap:8}}>
