@@ -68,3 +68,6 @@
 .dn-pw-category-current{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 12px;color:#626d83;font-size:12px}
 .dn-pw-category-current button{border:0;background:transparent;color:#5947d8;font:inherit;font-weight:750;text-decoration:underline;cursor:pointer}
 @media(max-width:480px){.dn-pw-category-prompt{padding:12px}.dn-pw-category-actions{align-items:stretch;flex-direction:column}.dn-pw-category-actions button{width:100%}}
+
+/* Align the homepage search panel with the full-width rows above and below it. */
+.dn-product-workspace{width:100%;max-width:none;box-sizing:border-box;margin:22px 0 30px}
