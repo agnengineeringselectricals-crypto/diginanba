@@ -13,27 +13,23 @@ const areas = [
   { key: 'professionals', label: 'Professionals', endpoint: 'professionals' },
   { key: 'healthcare', label: 'Doctors & healthcare', endpoint: 'healthcare' },
   { key: 'career', label: 'Jobs & careers', endpoint: 'career' },
-  { key: 'organizations', label: 'Your organization workspaces', endpoint: 'organizations' },
 ] as const;
 
 function titleOf(item: Result, key: string) {
   if (key === 'products') return item.title || 'Digital product';
   if (key === 'healthcare') return item.display_name || 'Healthcare provider';
-  if (key === 'organizations') return item.name || 'Organization workspace';
   if (key === 'career') return item.title || 'Job opportunity';
   return item.business_name || item.display_name || item.title || 'Listing';
 }
 function detailOf(item: Result, key: string) {
   if (key === 'products') return [item.category, item.creatorName ? 'by ' + item.creatorName : ''].filter(Boolean).join(' · ');
   if (key === 'healthcare') return [item.specialty, item.provider_type, item.locality, item.city, item.district].filter(Boolean).join(' · ');
-  if (key === 'organizations') return [item.role, item.status, item.billing_country_code].filter(Boolean).join(' · ');
   if (key === 'career') return [item.company_name, item.city, item.region].filter(Boolean).join(' · ');
   return [item.specialty || item.provider_type, item.locality, item.city, item.district, item.region].filter(Boolean).join(' · ');
 }
 function hrefOf(item: Result, key: string, market: string, searchTerm: string, searchCity: string) {
   if (key === 'products' && item.slug) return '/products/' + encodeURIComponent(item.slug) + '?market=' + market;
   if (key === 'shops' && item.public_id) return '/s/' + encodeURIComponent(item.public_id);
-  if (key === 'organizations' && item.id) return '/organizations/modules?organizationId=' + encodeURIComponent(item.id);
   const params = new URLSearchParams();
   if (searchTerm) params.set('q', searchTerm);
   if (searchCity) params.set('city', searchCity);
@@ -46,7 +42,6 @@ export default function SearchResultsClient({ initialQuery, market }: Props) {
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [categoryErrors, setCategoryErrors] = useState<Record<string, string>>({});
-  const [organizationSignInRequired, setOrganizationSignInRequired] = useState(false);
   const term = initialQuery.trim();
   const locationMatch = term.match(/^(.+?)\s+(?:in|near|around)\s+(.+)$/i);
   const searchTerm = locationMatch ? locationMatch[1].trim() : term;
@@ -59,20 +54,13 @@ export default function SearchResultsClient({ initialQuery, market }: Props) {
     const controller = new AbortController();
     setLoading(true);
     const failures: Record<string, string> = {};
-    let needsOrganizationSignIn = false;
     const requests = areas.map(async area => {
       try {
         const url = area.key === 'products'
           ? '/api/products?market=' + market + '&q=' + encodeURIComponent(searchTerm)
-          : area.key === 'organizations'
-            ? '/api/organizations'
-            : '/api/marketplace/' + area.endpoint + '?q=' + encodeURIComponent(searchTerm) + (searchCity && area.key !== 'career' ? '&city=' + encodeURIComponent(searchCity) : searchCity ? '&city=' + encodeURIComponent(searchCity) : '');
+          : '/api/marketplace/' + area.endpoint + '?q=' + encodeURIComponent(searchTerm) + (searchCity ? '&city=' + encodeURIComponent(searchCity) : '');
         const response = await fetch(url, { signal: controller.signal, cache: 'no-store' });
         if (!response.ok) {
-          if (area.key === 'organizations' && response.status === 401) {
-            needsOrganizationSignIn = true;
-            return [area.key, []] as const;
-          }
           failures[area.key] = response.status === 503 ? 'Temporarily unavailable' : 'Could not load';
           return [area.key, []] as const;
         }
@@ -80,11 +68,7 @@ export default function SearchResultsClient({ initialQuery, market }: Props) {
         let rows = area.key === 'products' ? data.products
           : area.key === 'healthcare' ? data.providers
           : area.key === 'career' ? data.jobs
-          : area.key === 'organizations' ? data.organizations
           : data.items;
-        if (area.key === 'organizations' && Array.isArray(rows)) {
-          rows = rows.filter((item: Result) => String(item.name || '').toLocaleLowerCase().includes(searchTerm.toLocaleLowerCase()));
-        }
         return [area.key, Array.isArray(rows) ? rows : []] as const;
       } catch {
         return [area.key, []] as const;
@@ -94,7 +78,6 @@ export default function SearchResultsClient({ initialQuery, market }: Props) {
       if (active) {
         setResults(Object.fromEntries(entries));
         setCategoryErrors(failures);
-        setOrganizationSignInRequired(needsOrganizationSignIn);
       }
     }).finally(() => {
       if (active) { setLoading(false); setSearched(true); }
@@ -124,7 +107,6 @@ export default function SearchResultsClient({ initialQuery, market }: Props) {
     {loading && <p role="status" style={{ color: '#667085', marginTop: 22 }}>Searching all DigiNanba categories…</p>}
     {searched && !loading && Object.keys(categoryErrors).length > 0 && <p role="status" style={{ color: '#9a6700', marginTop: 16 }}>Some DigiNanba categories could not be searched: {Object.entries(categoryErrors).map(([key, value]) => areas.find(area => area.key === key)?.label + ' (' + value + ')').join(', ')}. Other results are shown below.</p>}
     {searched && !loading && <p style={{ color: '#667085', margin: '22px 0 8px' }}>{total} matching results for <strong>“{initialQuery}”</strong></p>}
-    {organizationSignInRequired && <section style={{ marginTop: 14, padding: 16, border: '1px solid #d0d5dd', borderRadius: 12, background: '#f8fafc' }}><strong>Your organization workspaces are private.</strong><p style={{ margin: '6px 0 10px', color: '#667085' }}>Sign in to include workspaces where you are an active member.</p><a href="/api/auth/signin" style={{ color: '#344c9a', fontWeight: 800 }}>Sign in to search your workspaces →</a></section>}
     {searched && !loading && total === 0 && <section style={{ marginTop: 18, padding: 22, border: '1px dashed #cbd5e1', borderRadius: 16, background: '#f8fafc' }}>
       <strong>No matching public listings found yet.</strong>
       <p style={{ color: '#667085', lineHeight: 1.6 }}>Try a different phrase or search by a product, shop name, service, profession, doctor, job title or location.</p>
@@ -149,10 +131,5 @@ export default function SearchResultsClient({ initialQuery, market }: Props) {
         </section>;
       })}
     </div>
-    <section style={{ marginTop: 30, padding: 18, border: '1px solid #e4e7ec', borderRadius: 14, background: '#f8fafc' }}>
-      <strong>Looking for an organization or project workspace?</strong>
-      <p style={{ margin: '6px 0 12px', color: '#667085' }}>Create and manage your own organization, teams and projects on DigiNanba.</p>
-      <Link href="/organizations" style={{ color: '#344c9a', fontWeight: 800 }}>Open My Organisation &amp; Projects →</Link>
-    </section>
   </main>;
 }
