@@ -92,6 +92,11 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
   const [countryFlag, setCountryFlag] = useState(initialMarket === 'IN' ? '🇮🇳' : initialMarket === 'UK' ? '🇬🇧' : '🇺🇸');
   const [selectedLanguage, setSelectedLanguage] = useState('English');
   const [connectedShops, setConnectedShops] = useState<ConnectedShop[]>([]);
+  const [selectedNavKeys, setSelectedNavKeys] = useState<string[]>([]);
+  const [customNavItems, setCustomNavItems] = useState<Array<{ key: string; label: string }>>([]);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [menuSettingsOpen, setMenuSettingsOpen] = useState(false);
+  const [menuSettingsReady, setMenuSettingsReady] = useState(false);
   const navItems = [
     { href: `/explore?market=${market}`, key: '/explore', label: 'My Digital Products' },
     { href: '/organizations', key: '/organizations', label: 'My Organisation & Projects' },
@@ -101,6 +106,18 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
     { href: '/healthcare', key: '/healthcare', label: 'Doctors & Healthcare' },
     { href: '/career', key: '/career', label: 'My Career' },
   ];
+  const allNavItems = [...navItems, ...customNavItems.map((item) => ({ ...item, href: `/explore?market=${market}&q=${encodeURIComponent(item.label)}` }))];
+
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('diginanba-home-menu') || 'null') as { selected?: string[]; custom?: Array<{ key: string; label: string }> } | null;
+      setSelectedNavKeys(Array.isArray(saved?.selected) ? saved!.selected! : navItems.map((item) => item.key));
+      setCustomNavItems(Array.isArray(saved?.custom) ? saved!.custom! : []);
+    } catch {
+      setSelectedNavKeys(navItems.map((item) => item.key));
+    }
+    setMenuSettingsReady(true);
+  }, []);
 
   useEffect(() => {
     const selected: Market = initialMarket;
@@ -273,15 +290,29 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
     </header>
 
     <nav className="ref-category-nav" aria-label="My DigiNanba marketplace">
-      <div className="ref-category-nav-inner" style={{display:'flex',alignItems:'center',justifyContent:'flex-end',overflow:'visible'}}>
-        <details style={{position:'relative',display:'inline-block'}}>
-          <summary style={{listStyle:'none',display:'inline-flex',alignItems:'center',gap:9,border:'1px solid #d8deea',borderRadius:10,background:'#fff',color:'#172033',padding:'10px 16px',font:'inherit',fontSize:14,fontWeight:750,cursor:'pointer',whiteSpace:'nowrap'}}>
-            <span aria-hidden="true" style={{fontSize:18,lineHeight:1}}>☰</span> My Menu <span aria-hidden="true" style={{fontSize:12}}>▾</span>
-          </summary>
-          <div role="menu" aria-label="DigiNanba categories" style={{position:'absolute',right:0,top:'calc(100% + 8px)',zIndex:1200,width:280,maxHeight:'min(70vh,460px)',overflowY:'auto',padding:8,background:'#fff',border:'1px solid #e0e5ee',borderRadius:14,boxShadow:'0 14px 32px rgba(20,30,60,.18)',color:'#172033'}}>
-            {navItems.map((item) => <Link key={item.key} role="menuitem" href={item.href} style={{display:'block',padding:'12px 13px',borderRadius:9,color:'#172033',textDecoration:'none',fontSize:14,fontWeight:600}}>{item.label}</Link>)}
-          </div>
-        </details>
+      <div className="ref-category-nav-inner" style={{display:'flex',alignItems:'center',gap:10,overflow:'visible',flexWrap:'wrap'}}>
+        <div style={{display:'flex',alignItems:'center',gap:8,flex:'1 1 auto',minWidth:0,overflowX:'auto',padding:'3px 0'}}>
+          {allNavItems.filter((item) => selectedNavKeys.includes(item.key)).map((item) => <Link key={item.key} href={item.href} style={{display:'inline-flex',alignItems:'center',flex:'0 0 auto',padding:'9px 12px',border:'1px solid #e1e6ef',borderRadius:9,background:'#fff',color:'#172033',textDecoration:'none',fontSize:13,fontWeight:650,whiteSpace:'nowrap'}}>{item.label}</Link>)}
+        </div>
+        <div style={{position:'relative',flex:'0 0 auto'}}>
+          <button type="button" onClick={() => setMenuSettingsOpen((open) => !open)} aria-expanded={menuSettingsOpen} style={{display:'inline-flex',alignItems:'center',gap:8,border:'1px solid #d8deea',borderRadius:10,background:'#fff',color:'#172033',padding:'10px 14px',font:'inherit',fontSize:14,fontWeight:750,cursor:'pointer',whiteSpace:'nowrap'}}>☰ My Menu ▾</button>
+          {menuSettingsOpen && <div aria-label="Customise category menu" style={{position:'absolute',right:0,top:'calc(100% + 8px)',zIndex:1200,width:310,maxHeight:'min(75vh,520px)',overflowY:'auto',padding:14,background:'#fff',border:'1px solid #e0e5ee',borderRadius:14,boxShadow:'0 14px 32px rgba(20,30,60,.18)',color:'#172033'}}>
+            <strong style={{display:'block',fontSize:15,marginBottom:5}}>Choose your menu items</strong>
+            <p style={{fontSize:12,color:'#667085',margin:'0 0 10px'}}>Tick the categories you want displayed on the homepage menu bar.</p>
+            {allNavItems.map((item) => <label key={item.key} style={{display:'flex',alignItems:'center',gap:10,padding:'8px 3px',fontSize:13,cursor:'pointer'}}>
+              <input type="checkbox" checked={selectedNavKeys.includes(item.key)} onChange={(event) => setSelectedNavKeys((current) => event.target.checked ? [...current,item.key] : current.filter((key) => key !== item.key))} />
+              <span>{item.label}</span>
+            </label>)}
+            <div style={{borderTop:'1px solid #edf0f4',marginTop:8,paddingTop:11}}>
+              <strong style={{fontSize:13}}>Add your own category</strong>
+              <div style={{display:'flex',gap:6,marginTop:7}}>
+                <input value={newCategoryName} onChange={(event) => setNewCategoryName(event.target.value)} placeholder="Enter category name" aria-label="New category name" style={{minWidth:0,flex:1,padding:'9px 10px',border:'1px solid #d0d5dd',borderRadius:8,font:'inherit',fontSize:13}} />
+                <button type="button" onClick={() => { const label = newCategoryName.trim(); if (!label) return; const key = `custom:${label.toLowerCase().replace(/[^a-z0-9]+/g,'-')}`; if (allNavItems.some((item) => item.key === key)) return; setCustomNavItems((items) => [...items,{key,label}]); setSelectedNavKeys((keys) => [...keys,key]); setNewCategoryName(''); }} style={{padding:'8px 11px',border:0,borderRadius:8,background:'#eef3ff',color:'#24458d',fontWeight:700,cursor:'pointer',whiteSpace:'nowrap'}}>+ Add</button>
+              </div>
+            </div>
+            <button type="button" onClick={() => { localStorage.setItem('diginanba-home-menu',JSON.stringify({selected:selectedNavKeys,custom:customNavItems})); setMenuSettingsOpen(false); }} style={{width:'100%',marginTop:12,padding:'10px 14px',border:0,borderRadius:9,background:'#174ea6',color:'#fff',font:'inherit',fontWeight:750,cursor:'pointer'}}>OK — Update Menu Bar</button>
+          </div>}
+        </div>
       </div>
     </nav>
 
