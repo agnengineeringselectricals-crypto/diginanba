@@ -45,10 +45,10 @@ export default function SearchResultsClient({ initialQuery, market }: Props) {
   const [detectedCity, setDetectedCity] = useState('');
   const [geoResolved, setGeoResolved] = useState(false);
   const term = initialQuery.trim();
-  const nearMeIntent = /\\b(?:near|close to|around)\\s+me\\b|\\bnearby\\b/i.test(term);
-  const locationMatch = term.match(/^(.+?)\\s+(?:in|near|around)\\s+(.+)$/i);
+  const nearMeIntent = /\b(?:near|close to|around)\s+me\b|\bnearby\b/i.test(term);
+  const locationMatch = term.match(/^(.+?)\s+(?:in|near|around)\s+(.+)$/i);
   const searchTerm = nearMeIntent
-    ? term.replace(/\\s+(?:near|close to|around)\\s+me\\b|\\s+nearby\\b/ig, '').trim()
+    ? term.replace(/\s+(?:near|close to|around)\s+me\b|\s+nearby\b/ig, '').trim()
     : locationMatch ? locationMatch[1].trim() : term;
   const searchCity = nearMeIntent ? detectedCity : locationMatch ? locationMatch[2].trim() : '';
 
