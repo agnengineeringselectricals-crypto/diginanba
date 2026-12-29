@@ -340,6 +340,8 @@ export default function HomePageClient({ initialProducts, initialMarket }: Props
         </div>
       </section>
 
+    </main>
+
     <footer className="ref-footer"><div className="ref-container ref-footer-grid">
       <div><h3>DigiNanba</h3><p>A global marketplace for practical digital products.</p><div className="ref-note">Checkout requires sign-in. Secure payment availability is shown at checkout; payment confirmation is required before downloads are unlocked.</div></div>
       <div><h4>Marketplace</h4><Link href="/explore">Explore products</Link><Link href="/explore?market=US&category=Ebooks%20%26%20Guides">Categories</Link><Link href="/solutions">Shop by goal</Link><Link href="/bundles">Product bundles</Link><Link href="/compare">Compare products</Link><Link href="/guides">DigiNanba Guides</Link></div>
