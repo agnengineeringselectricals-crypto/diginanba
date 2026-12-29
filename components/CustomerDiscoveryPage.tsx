@@ -49,7 +49,7 @@ export default function CustomerDiscoveryPage({ kind, title, intro, categories }
   }
 
   return (
-    <main style={{ maxWidth: 1160, margin: '0 auto', padding: '38px 20px 76px', color: '#172033' }}>
+    <main style={{ maxWidth: 1440, width: '100%', margin: '0 auto', padding: '38px clamp(20px, 3vw, 40px) 76px', color: '#172033' }}>
       <HomeLink />
       <h1 style={{ margin: '0 0 12px', fontSize: 'clamp(32px,5vw,48px)', lineHeight: 1.08, letterSpacing: '-.04em' }}>{title}</h1>
       <p style={{ maxWidth: 780, margin: 0, color: '#475467', fontSize: 17, lineHeight: 1.65 }}>{intro}</p>
