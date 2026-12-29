@@ -8,11 +8,11 @@ type Preferences = {
   market: 'US' | 'UK' | 'IN'; language: string; emailOffers: boolean; productUpdates: boolean;
   wishlistAlerts: boolean; creatorUpdates: boolean; personalizedDiscovery: boolean;
   promotionEmails: boolean; rewardAlerts: boolean; referralUpdates: boolean; creatorNewsletter: boolean;
-  saveSearchHistory: boolean; reducedMotion: boolean; compactCards: boolean;
+  saveSearchHistory: boolean; reducedMotion: boolean; compactCards: boolean; dashboardItems: string[];
 };
-const defaults: Preferences = { market: 'IN', language: 'English', emailOffers: false, productUpdates: true, wishlistAlerts: true, creatorUpdates: true, personalizedDiscovery: true, promotionEmails: false, rewardAlerts: true, referralUpdates: false, creatorNewsletter: false, saveSearchHistory: true, reducedMotion: false, compactCards: false };
+const defaults: Preferences = { market: 'IN', language: 'English', emailOffers: false, productUpdates: true, wishlistAlerts: true, creatorUpdates: true, personalizedDiscovery: true, promotionEmails: false, rewardAlerts: true, referralUpdates: false, creatorNewsletter: false, saveSearchHistory: true, reducedMotion: false, compactCards: false, dashboardItems: ['/account/files','/account/library','/account/messages','/account/orders','/account/wishlist','/account/settings','/account/my-shops','/account/invite-shop','/seller/studio'] };
 const sections = [
-  { id: 'preferences', icon: '🌐', label: 'Region & language' }, { id: 'promotions', icon: '🎁', label: 'Promotions & rewards' }, { id: 'accessibility', icon: '♿', label: 'Display & accessibility' },
+  { id: 'preferences', icon: '🌐', label: 'Region & language' }, { id: 'dashboard', icon: '🏠', label: 'Home screen' }, { id: 'promotions', icon: '🎁', label: 'Promotions & rewards' }, { id: 'accessibility', icon: '♿', label: 'Display & accessibility' },
   { id: 'account', icon: '👤', label: 'Account links' },
 ];
 function readPreferences(): Preferences {
@@ -91,6 +91,13 @@ export default function SettingsClient() {
         </div></section>
 
 
+
+        <section className="dn-settings-section" id="dashboard"><div className="dn-settings-section-head"><span>🏠</span><div><h2>Home screen</h2><p>Select which shortcuts appear on your My account dashboard. These settings apply only to your account.</p></div></div><div className="dn-settings-options">
+          {[
+            ['/account/files','🔐','My Files'],['/account/library','📚','My DigiNanba Library'],['/account/messages','💬','Shop messages'],['/account/orders','🧾','Orders & purchases'],['/account/wishlist','❤️','Wishlist'],['/account/settings','⚙️','Settings & preferences'],['/account/my-shops','🏪','My Shop Dashboard'],['/account/invite-shop','🤝','Invite a Shop Owner'],['/seller/studio','🛍️','Creator Studio'],
+          ].map(([href,icon,label]) => <label className="dn-settings-toggle" key={href}><span><b>{icon} {label}</b><small>Show this shortcut on your default dashboard.</small></span><input type="checkbox" checked={prefs.dashboardItems.includes(href)} onChange={(e) => update('dashboardItems', e.target.checked ? [...prefs.dashboardItems, href] : prefs.dashboardItems.filter((item) => item !== href))} /></label>)}
+          <p style={{fontSize:13,color:'var(--muted, #64748b)'}}>My Organisation & Projects is kept out of the default dashboard for now. You can still open it directly when needed.</p>
+        </div></section>
         <section className="dn-settings-section" id="promotions"><div className="dn-settings-section-head"><span>🎁</span><div><h2>Promotions & rewards</h2><p>Choose optional offers and reward updates. Important account, security, order and payment messages remain separate from marketing preferences.</p></div></div><div className="dn-settings-options">
           <label className="dn-settings-toggle"><span><b>Promotional emails</b><small>Optional campaigns, discounts and curated product offers.</small></span><input type="checkbox" checked={prefs.promotionEmails} onChange={(e) => update('promotionEmails', e.target.checked)} /></label>
           <label className="dn-settings-toggle"><span><b>Rewards activity alerts</b><small>Updates about eligible points, pending rewards, expiry and reversals when the rewards programme is available.</small></span><input type="checkbox" checked={prefs.rewardAlerts} onChange={(e) => update('rewardAlerts', e.target.checked)} /></label>
