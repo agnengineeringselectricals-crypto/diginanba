@@ -1,6 +1,7 @@
 import './globals.css';
 import Providers from './providers';
 import CustomerServiceChat from '@/components/CustomerServiceChat';
+import SiteHeader from '@/components/SiteHeader';
 
 export const metadata = {
   metadataBase: new URL('https://diginanba.com'),
@@ -50,7 +51,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en">
       <body>
-        <Providers>{children}</Providers>
+        <Providers><SiteHeader />{children}</Providers>
         <CustomerServiceChat />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }} />
