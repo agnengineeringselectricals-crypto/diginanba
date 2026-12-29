@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import HomeLink from '@/components/HomeLink';
+import CandidateRegistrationForm from '@/components/CandidateRegistrationForm';
 
 type Listing = { id: string; title: string; description?: string; category: string; priceAmount?: number | null; currency?: string | null; priceUnit?: string | null };
 type ShopOrProvider = { id: string; business_name?: string; display_name?: string; title?: string; company_name?: string; description?: string; specialty?: string; provider_type?: string; city?: string; district?: string; region?: string; locality?: string; salary_min?: number; salary_max?: number; salary_currency?: string; employment_type?: string; listings?: Listing[] };
@@ -134,17 +135,7 @@ export default function CustomerDiscoveryPage({ kind, title, intro, categories }
               <div style={{ marginTop: 12 }}>
                 <button type="button" onClick={() => setShowAddForm(v => !v)} style={{ border: 0, borderRadius: 999, padding: '10px 17px', background: '#263c91', color: '#fff', fontWeight: 750, cursor: 'pointer' }}>{showAddForm ? 'Close' : 'Add Your Resume'}</button>
               </div>
-              {showAddForm && <form onSubmit={submitResume} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,220px),1fr))', gap: 10, marginTop: 14 }}>
-                <input aria-label="Your full name" required style={inputStyle} value={resumeName} onChange={e => setResumeName(e.target.value)} placeholder="Your full name" />
-                <input aria-label="Professional headline" style={inputStyle} value={resumeHeadline} onChange={e => setResumeHeadline(e.target.value)} placeholder="Professional headline (optional)" />
-                <select aria-label="Preferred job category" style={inputStyle} value={category} onChange={e => setCategory(e.target.value)}>
-                  <option value="">Select preferred job category</option>
-                  {categories.map(item => <option key={item} value={item}>{item}</option>)}
-                </select>
-                <input aria-label="Resume file PDF or DOCX" required type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" style={{ ...inputStyle, padding: '9px 12px' }} onChange={e => setResumeFile(e.target.files?.[0] || null)} />
-                <p style={{ gridColumn: '1 / -1', margin: 0, color: '#667085', fontSize: 12 }}>PDF or DOCX · Maximum 5 MB. Your resume is stored privately; employers cannot view it unless you later grant access.</p>
-                <div><button type="submit" disabled={resumeUploading} style={{ border: 0, borderRadius: 999, padding: '11px 17px', background: '#263c91', color: '#fff', fontWeight: 750, cursor: resumeUploading ? 'wait' : 'pointer', opacity: resumeUploading ? .7 : 1 }}>{resumeUploading ? 'Uploading…' : 'Upload Resume'}</button></div>
-              </form>}
+              {showAddForm && <CandidateRegistrationForm categories={categories} city={city} onMessage={setActionMessage} onClose={()=>setShowAddForm(false)} />}
             </> : <>
               <strong>{kind === 'services' ? 'Service not found? Help add the service provider.' : kind === 'professionals' ? 'Professional not found? Help add the professional.' : 'Healthcare provider not found? Help add the provider.'}</strong>
               <div style={{ marginTop: 12 }}>
